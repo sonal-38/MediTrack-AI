@@ -5,15 +5,19 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { ProtectedRoute } from "./components/layout/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import { MedicationProvider } from "./context/MedicationContext";
+import AssistantPage from "./pages/AssistantPage";
 import DashboardPage from "./pages/DashboardPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
+import MedicationHistoryPage from "./pages/MedicationHistoryPage";
 import MedicineDetailsPage from "./pages/MedicineDetailsPage";
 import MyMedicinesPage from "./pages/MyMedicinesPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import RegisterPage from "./pages/RegisterPage";
 import ScanMedicalBillPage from "./pages/ScanMedicalBillPage";
+import SchedulePage from "./pages/SchedulePage";
+import SettingsPage from "./pages/SettingsPage";
 
 export default function App() {
   return (
@@ -54,18 +58,12 @@ export default function App() {
               <Route path="/medicines" element={<MyMedicinesPage />} />
               <Route path="/medicines/scan" element={<ScanMedicalBillPage />} />
               <Route path="/medicines/:id" element={<MedicineDetailsPage />} />
-              <Route
-                path="/schedule"
-                element={<PlaceholderPage section="schedule" />}
-              />
+              <Route path="/schedule" element={<SchedulePage />} />
               <Route
                 path="/medication-history"
-                element={<PlaceholderPage section="medication-history" />}
+                element={<MedicationHistoryPage />}
               />
-              <Route
-                path="/assistant"
-                element={<PlaceholderPage section="assistant" />}
-              />
+              <Route path="/assistant" element={<AssistantPage />} />
               <Route
                 path="/symptoms"
                 element={<PlaceholderPage section="symptoms" />}
@@ -78,10 +76,7 @@ export default function App() {
                 path="/doctors"
                 element={<PlaceholderPage section="doctors" />}
               />
-              <Route
-                path="/settings"
-                element={<PlaceholderPage section="settings" />}
-              />
+              <Route path="/settings" element={<SettingsPage />} />
             </Route>
 
             {/* Fallback */}
