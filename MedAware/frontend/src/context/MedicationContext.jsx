@@ -7,7 +7,6 @@ import {
   clearNotificationsService,
   confirmExtractedMedicines as confirmExtractedService,
   createSchedule as createScheduleService,
-  createSymptomRecord,
   deleteSchedule as deleteScheduleService,
   fetchInitialDashboardState,
   markAllNotificationsReadService,
@@ -19,6 +18,18 @@ import {
   updateReminderPreferences as updateReminderPreferencesService,
   updateSchedule as updateScheduleService,
 } from "../services/medicationService";
+import {
+  addManualSymptomRecord,
+  confirmSymptomDraftGroup,
+  discardSymptomDraftGroup,
+  getSymptoms,
+  markSymptomOngoing as markSymptomOngoingService,
+  markSymptomResolved as markSymptomResolvedService,
+  removeSymptomRecord as removeSymptomRecordService,
+  updateSymptomFromDraftEdit,
+  updateSymptomRecord as updateSymptomRecordService,
+  upsertSymptomsFromExtraction,
+} from "../services/symptomService";
 import {
   addDaysIso,
   getDayCodeFromIso,
@@ -46,7 +57,7 @@ export function MedicationProvider({ children }) {
         setSchedules(data.schedules);
         setDoseLogs(data.doseLogs);
         setPreferences(data.preferences);
-        setSymptomReports(data.symptomReports);
+        setSymptomReports(getSymptoms());
         setNotifications(data.notifications);
       } finally {
         if (active) setIsLoading(false);
@@ -210,10 +221,68 @@ export function MedicationProvider({ children }) {
     setNotifications(next);
   }, []);
 
-  const addSymptomReport = useCallback((payload) => {
-    const report = createSymptomRecord(payload);
-    setSymptomReports((prev) => [report, ...prev]);
-    return report;
+  const addSymptomReport = useCallback(
+    (payload) => {
+      const updatedList = addManualSymptomRecord(payload, medicines);
+      setSymptomReports(updatedList);
+      return updatedList[0];
+    },
+    [medicines]
+  );
+
+  const syncExtractedSymptoms = useCallback((extractionPayload) => {
+    const updatedList = upsertSymptomsFromExtraction(extractionPayload);
+    setSymptomReports(updatedList);
+    return updatedList;
+  }, []);
+
+  const confirmExtractedSymptomGroup = useCallback((draftGroupId) => {
+    const updatedList = confirmSymptomDraftGroup(draftGroupId);
+    setSymptomReports(updatedList);
+    return updatedList;
+  }, []);
+
+  const discardExtractedSymptomGroup = useCallback((draftGroupId) => {
+    const updatedList = discardSymptomDraftGroup(draftGroupId);
+    setSymptomReports(updatedList);
+    return updatedList;
+  }, []);
+
+  const updateExtractedSymptomDraft = useCallback(
+    (draftGroupId, symptomKey, updatedFields) => {
+      const updatedList = updateSymptomFromDraftEdit(
+        draftGroupId,
+        symptomKey,
+        updatedFields
+      );
+      setSymptomReports(updatedList);
+      return updatedList;
+    },
+    []
+  );
+
+  const updateSymptomRecord = useCallback((id, updates) => {
+    const updatedList = updateSymptomRecordService(id, updates);
+    setSymptomReports(updatedList);
+    return updatedList;
+  }, []);
+
+  const removeSymptomRecord = useCallback((id) => {
+    const updatedList = removeSymptomRecordService(id);
+    setSymptomReports(updatedList);
+    return updatedList;
+  }, []);
+
+  const markSymptomOngoing = useCallback((id) => {
+    const updatedList = markSymptomOngoingService(id);
+    setSymptomReports(updatedList);
+    return updatedList;
+  }, []);
+
+  const markSymptomResolved = useCallback((id) => {
+    const updatedList = markSymptomResolvedService(id);
+    setSymptomReports(updatedList);
+    return updatedList;
   }, []);
 
   // Derived today's doses sorted chronologically
@@ -284,6 +353,9 @@ export function MedicationProvider({ children }) {
         })[0] || null;
 
     const unreadNotificationsCount = notifications.filter((n) => n.unread).length;
+    const ongoingSymptomsCount = symptomReports.filter(
+      (s) => s.resolutionStatus === "ongoing"
+    ).length;
 
     return {
       totalMedicinesCount,
@@ -303,8 +375,9 @@ export function MedicationProvider({ children }) {
       adherencePercentage,
       nextUpcomingDose,
       unreadNotificationsCount,
+      ongoingSymptomsCount,
     };
-  }, [medicines, schedules, todayDoses, doseLogs, notifications, todayIso]);
+  }, [medicines, schedules, todayDoses, doseLogs, notifications, symptomReports, todayIso]);
 
   const value = {
     medicines,
@@ -336,6 +409,14 @@ export function MedicationProvider({ children }) {
     markAllNotificationsRead,
     clearNotifications,
     addSymptomReport,
+    syncExtractedSymptoms,
+    confirmExtractedSymptomGroup,
+    discardExtractedSymptomGroup,
+    updateExtractedSymptomDraft,
+    updateSymptomRecord,
+    removeSymptomRecord,
+    markSymptomOngoing,
+    markSymptomResolved,
   };
 
   return (

@@ -45,6 +45,10 @@ export default function AssistantPage() {
     todayDoses,
     symptomReports,
     metrics,
+    syncExtractedSymptoms,
+    confirmExtractedSymptomGroup,
+    discardExtractedSymptomGroup,
+    updateExtractedSymptomDraft,
   } = useMedication();
 
   const [conversations, setConversations] = useState([]);
@@ -141,9 +145,31 @@ export default function AssistantPage() {
     setIsGenerating(true);
 
     try {
-      await sendMessage(targetId, text, contextData, {
+      const result = await sendMessage(targetId, text, contextData, {
         signal: controller.signal,
       });
+      // Automatically sync any extracted/merged symptom draft into shared symptom history
+      const activeDraft =
+        result?.assistantMessage?.extractedDraft ||
+        result?.conversation?.messages?.find(
+          (m) => m.extractedDraft?.updatedFromMessageId === result?.userMessage?.id
+        )?.extractedDraft;
+      if (activeDraft && !result.aborted) {
+        const assocMsg =
+          result?.assistantMessage?.associations ||
+          result?.conversation?.messages?.find(
+            (m) => m.extractedDraft?.id === activeDraft.id
+          )?.associations ||
+          [];
+        syncExtractedSymptoms({
+          conversationId: targetId,
+          sourceMessageId: activeDraft.sourceMessageId || result.userMessage.id,
+          draftGroupId: activeDraft.id,
+          originalDescription: activeDraft.originalDescription || text,
+          symptoms: activeDraft.symptoms,
+          associations: assocMsg,
+        });
+      }
       setConversations(await getConversations());
     } catch (err) {
       if (err.name !== "AbortError") {
@@ -189,8 +215,9 @@ export default function AssistantPage() {
       ...m,
       extractedDraft: { ...m.extractedDraft, status: "confirmed" },
     }));
+    confirmExtractedSymptomGroup(draftId);
     setConversations(await getConversations());
-    toast.success("Symptom details confirmed.");
+    toast.success("Symptoms confirmed and saved to Symptom History.");
   };
 
   const handleDiscardDraft = async (draftId) => {
@@ -203,6 +230,7 @@ export default function AssistantPage() {
       ...m,
       extractedDraft: { ...m.extractedDraft, status: "discarded" },
     }));
+    discardExtractedSymptomGroup(draftId);
     setConversations(await getConversations());
     toast("Symptom draft discarded.");
   };
@@ -213,6 +241,7 @@ export default function AssistantPage() {
       (m) => m.extractedDraft?.id === draftId
     );
     if (!msg) return;
+    const targetSym = msg.extractedDraft.symptoms[idx];
     updateConversationMessageMetadata(activeConversation.id, msg.id, (m) => ({
       ...m,
       extractedDraft: {
@@ -222,6 +251,13 @@ export default function AssistantPage() {
         ),
       },
     }));
+    if (targetSym) {
+      updateExtractedSymptomDraft(
+        draftId,
+        targetSym.key || targetSym.name,
+        updatedFields
+      );
+    }
     setConversations(await getConversations());
     toast.success("Symptom details updated.");
   };
