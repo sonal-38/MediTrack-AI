@@ -13,6 +13,7 @@ import {
   SkipForward,
   TrendingUp,
 } from "lucide-react";
+import { MedicationAnalyticsCharts } from "../components/reports/MedicationAnalyticsCharts";
 import { Badge, Button, Card, CardSkeleton, EmptyState } from "../components/ui";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -306,24 +307,43 @@ export default function ReportsPage() {
       </div>
 
       {/* Tab Content */}
-      {summary.totalScheduled === 0 && activeTab !== "doctor" && activeTab !== "symptom" ? (
-        <EmptyState
-          icon={BarChart3}
-          title="No eligible medication doses in this period"
-          description="Adherence is marked Unavailable when there are no eligible scheduled doses in the selected date range or medicine filter."
-          action={
-            <Button
-              variant="outline"
-              onClick={() => {
-                setDatePreset("last_3_months");
-                setMedicineFilter("all");
-              }}
-            >
-              Expand to Last 3 Months
-            </Button>
-          }
+      {activeTab === "overview" && (
+        <div className="space-y-6">
+          {summary.totalScheduled === 0 ? (
+            <EmptyState
+              icon={BarChart3}
+              title="No eligible medication doses in this period"
+              description="Adherence is marked Unavailable when there are no eligible scheduled doses in the selected date range or medicine filter."
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setDatePreset("last_3_months");
+                    setMedicineFilter("all");
+                  }}
+                >
+                  Expand to Last 3 Months
+                </Button>
+              }
+            />
+          ) : (
+            <MedicationAnalyticsCharts
+              dateRange={dateRange}
+              analyticsOptions={analyticsOptions}
+              compactOverview
+            />
+          )}
+        </div>
+      )}
+
+      {activeTab === "medication" && (
+        <MedicationAnalyticsCharts
+          dateRange={dateRange}
+          analyticsOptions={analyticsOptions}
         />
-      ) : (
+      )}
+
+      {(activeTab === "symptom" || activeTab === "doctor") && (
         <Card className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h3 className="text-base font-bold text-[#0F172A]">
@@ -334,7 +354,7 @@ export default function ReportsPage() {
             </Badge>
           </div>
           <p className="text-sm text-[#64748B]">
-            Detailed analytics charts and downloadable doctor reports are being connected to this tab workspace.
+            This tab will be populated in the next implementation step.
           </p>
         </Card>
       )}
