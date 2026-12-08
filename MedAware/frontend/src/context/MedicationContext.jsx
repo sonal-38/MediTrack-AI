@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { MedicationContext } from "./contexts";
+import { useAuth } from "../hooks/useAuth";
 import { DEFAULT_REMINDER_PREFERENCES } from "../data/mockData";
+import {
+  createMedicine as createRealMedicineApi,
+  getMedicineSummary,
+} from "../services/medicineService";
 import {
   addMedicine as addMedicineService,
   archiveMedicine as archiveMedicineService,
@@ -55,6 +60,7 @@ import {
 } from "../utils/dateUtils";
 
 export function MedicationProvider({ children }) {
+  const { user, isAuthenticated } = useAuth();
   const [medicines, setMedicines] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [doseLogs, setDoseLogs] = useState([]);
@@ -64,6 +70,78 @@ export function MedicationProvider({ children }) {
   const [consultations, setConsultations] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const [realMedicineSummary, setRealMedicineSummary] = useState({
+    ownerUserId: null,
+    totalMedicines: 0,
+    activeMedicines: 0,
+    archivedMedicines: 0,
+    completedMedicines: 0,
+    manualMedicines: 0,
+    ocrConfirmedMedicines: 0,
+    recentMedicines: [],
+  });
+  const [medicineSummaryLoading, setMedicineSummaryLoading] = useState(false);
+  const [medicineSummaryError, setMedicineSummaryError] = useState("");
+  const [medicineSummaryTick, setMedicineSummaryTick] = useState(0);
+
+  const refreshMedicineSummary = useCallback(() => {
+    setMedicineSummaryTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) {
+      return undefined;
+    }
+
+    let active = true;
+    getMedicineSummary()
+      .then((summary) => {
+        if (!active) return;
+        setMedicineSummaryError("");
+        setRealMedicineSummary({
+          ownerUserId: user.id,
+          ...summary,
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setMedicineSummaryError(
+          err?.message || "Unable to load live medicine summary."
+        );
+      })
+      .finally(() => {
+        if (active) setMedicineSummaryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user?.id, medicineSummaryTick]);
+
+  const effectiveMedicineSummary = useMemo(() => {
+    if (!isAuthenticated || !user?.id || realMedicineSummary.ownerUserId !== user.id) {
+      return {
+        totalMedicines: 0,
+        activeMedicines: 0,
+        archivedMedicines: 0,
+        completedMedicines: 0,
+        manualMedicines: 0,
+        ocrConfirmedMedicines: 0,
+        recentMedicines: [],
+      };
+    }
+    return realMedicineSummary;
+  }, [isAuthenticated, user?.id, realMedicineSummary]);
+
+  const createRealMedicine = useCallback(
+    async (payload) => {
+      const result = await createRealMedicineApi(payload);
+      refreshMedicineSummary();
+      return result;
+    },
+    [refreshMedicineSummary]
+  );
 
   useEffect(() => {
     let active = true;
@@ -486,6 +564,11 @@ export function MedicationProvider({ children }) {
 
   const value = {
     medicines,
+    realMedicineSummary: effectiveMedicineSummary,
+    medicineSummaryLoading,
+    medicineSummaryError,
+    refreshMedicineSummary,
+    createRealMedicine,
     schedules,
     doseLogs,
     todayDoses,

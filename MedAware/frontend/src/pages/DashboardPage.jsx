@@ -8,6 +8,7 @@ import { AssistantShortcutCard } from "../components/dashboard/AssistantShortcut
 import { CorrectStatusModal } from "../components/dashboard/CorrectStatusModal";
 import { DailyProgressCard } from "../components/dashboard/DailyProgressCard";
 import { DashboardConsultationsCard } from "../components/dashboard/DashboardConsultationsCard";
+import { DashboardMedicinesWidget } from "../components/dashboard/DashboardMedicinesWidget";
 import { DashboardReportsWidget } from "../components/dashboard/DashboardReportsWidget";
 import { MedicationTimeline } from "../components/dashboard/MedicationTimeline";
 import { QuickActionsCard } from "../components/dashboard/QuickActionsCard";
@@ -31,6 +32,11 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const {
     medicines,
+    realMedicineSummary,
+    medicineSummaryLoading,
+    medicineSummaryError,
+    refreshMedicineSummary,
+    createRealMedicine,
     schedules,
     doseLogs,
     todayDoses,
@@ -120,7 +126,7 @@ export default function DashboardPage() {
       </section>
 
       {/* Summary Cards */}
-      <SummaryCards metrics={metrics} />
+      <SummaryCards metrics={metrics} medicineSummary={realMedicineSummary} />
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -145,6 +151,14 @@ export default function DashboardPage() {
         {/* Right Secondary Column */}
         <div className="lg:col-span-4 space-y-6">
           <DailyProgressCard metrics={metrics} />
+
+          <DashboardMedicinesWidget
+            summary={realMedicineSummary}
+            isLoading={medicineSummaryLoading}
+            error={medicineSummaryError}
+            onRetry={refreshMedicineSummary}
+            onAddMedicine={() => setAddMedicineOpen(true)}
+          />
 
           <UpcomingMedicationCard
             nextDose={metrics.nextUpcomingDose}
@@ -186,7 +200,7 @@ export default function DashboardPage() {
       <AddMedicineModal
         isOpen={addMedicineOpen}
         onClose={() => setAddMedicineOpen(false)}
-        onAdd={addMedicine}
+        onAdd={createRealMedicine}
       />
 
       <ReportSymptomModal

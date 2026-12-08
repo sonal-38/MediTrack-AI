@@ -2,36 +2,40 @@ import React from "react";
 import { CalendarCheck2, CheckCircle2, Pill, TrendingUp } from "lucide-react";
 import { Card } from "../ui";
 
-export function SummaryCards({ metrics }) {
+export function SummaryCards({ metrics, medicineSummary }) {
+  const activeCount = medicineSummary?.activeMedicines ?? 0;
+  const totalCount = medicineSummary?.totalMedicines ?? 0;
+  const archivedCount = medicineSummary?.archivedMedicines ?? 0;
+
   const cards = [
     {
-      label: "Active Medicines",
-      value: metrics.activeMedicinesCount,
-      sublabel: "In current regimen",
+      label: "Active Medicines (Live)",
+      value: activeCount,
+      sublabel: `${totalCount} total · ${archivedCount} archived`,
       icon: Pill,
       iconBg: "bg-teal-50 text-[#0D9488]",
     },
     {
-      label: "Today's Scheduled Doses",
+      label: "Scheduled Doses (Demo)",
       value: metrics.scheduledTodayCount,
-      sublabel: "Planned for today",
+      sublabel: "Simulated demo schedule",
       icon: CalendarCheck2,
       iconBg: "bg-sky-50 text-sky-600",
     },
     {
-      label: "Doses Taken Today",
+      label: "Doses Taken Today (Demo)",
       value: `${metrics.takenTodayCount} / ${metrics.scheduledTodayCount}`,
       sublabel:
         metrics.skippedTodayCount > 0
-          ? `${metrics.skippedTodayCount} skipped`
-          : "Logged on schedule",
+          ? `${metrics.skippedTodayCount} skipped (demo)`
+          : "Simulated adherence log",
       icon: CheckCircle2,
       iconBg: "bg-emerald-50 text-[#10B981]",
     },
     {
-      label: "Medication Adherence",
+      label: "Adherence Rate (Demo)",
       value: `${metrics.adherencePercentage}%`,
-      sublabel: "Today's completion rate",
+      sublabel: "Simulated completion rate",
       icon: TrendingUp,
       iconBg: "bg-amber-50 text-[#F59E0B]",
     },
