@@ -15,6 +15,7 @@ import MedicineDetailsPage from "./pages/MedicineDetailsPage";
 import MyMedicinesPage from "./pages/MyMedicinesPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import RegisterPage from "./pages/RegisterPage";
+import ReportPreviewPage from "./pages/ReportPreviewPage";
 import ReportsPage from "./pages/ReportsPage";
 import ScanMedicalBillPage from "./pages/ScanMedicalBillPage";
 import SchedulePage from "./pages/SchedulePage";
@@ -68,6 +69,7 @@ export default function App() {
               <Route path="/assistant" element={<AssistantPage />} />
               <Route path="/symptoms" element={<SymptomHistoryPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/reports/preview" element={<ReportPreviewPage />} />
               <Route
                 path="/doctors"
                 element={<PlaceholderPage section="doctors" />}

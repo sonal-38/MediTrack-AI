@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -25,6 +25,7 @@ import {
   getAdherenceSummary,
   getDateRangeBounds,
 } from "../services/analyticsService";
+import { buildReportSnapshot } from "../services/reportService";
 import { cn } from "../utils/cn";
 import { addDaysIso } from "../utils/dateUtils";
 
@@ -45,9 +46,11 @@ const TABS = [
 
 export default function ReportsPage() {
   usePageTitle("Health Reports & Analytics");
+  const navigate = useNavigate();
   const { user } = useAuth();
   const {
     medicines,
+    schedules,
     doseLogs,
     symptomReports,
     preferences,
@@ -396,13 +399,26 @@ export default function ReportsPage() {
         initialDateRange={dateRange}
         defaultPatientName={user?.fullName || "Alex Morgan"}
         onPreviewReport={(cfg) => {
+          const snapshot = buildReportSnapshot(cfg, {
+            medicines,
+            schedules,
+            doseLogs,
+            symptomReports,
+            preferences,
+          });
           setLastConfiguredReport(cfg);
-          setActiveTab("doctor");
-          toast.success("Report configuration prepared for preview.");
+          navigate("/reports/preview", { state: { reportSnapshot: snapshot } });
         }}
         onGenerateReport={(cfg) => {
+          const snapshot = buildReportSnapshot(cfg, {
+            medicines,
+            schedules,
+            doseLogs,
+            symptomReports,
+            preferences,
+          });
           setLastConfiguredReport(cfg);
-          setActiveTab("doctor");
+          navigate("/reports/preview", { state: { reportSnapshot: snapshot } });
         }}
       />
     </motion.div>
