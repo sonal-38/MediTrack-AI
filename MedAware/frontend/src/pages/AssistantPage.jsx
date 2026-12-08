@@ -11,6 +11,7 @@ import {
 import { ChatComposer } from "../components/assistant/ChatComposer";
 import { ChatMessageBubble } from "../components/assistant/ChatMessageBubble";
 import { ConversationSidebar } from "../components/assistant/ConversationSidebar";
+import { MedicationAssociationCards } from "../components/assistant/MedicationAssociationCards";
 import { MedicationContextPanel } from "../components/assistant/MedicationContextPanel";
 import { SymptomExtractionCard } from "../components/assistant/SymptomExtractionCard";
 import { Badge, Button, ConfirmDialog } from "../components/ui";
@@ -334,13 +335,24 @@ export default function AssistantPage() {
                   message={msg}
                   onRetry={handleRetryMessage}
                   extraContent={
-                    msg.extractedDraft ? (
-                      <SymptomExtractionCard
-                        draft={msg.extractedDraft}
-                        onConfirm={handleConfirmDraft}
-                        onDiscard={handleDiscardDraft}
-                        onUpdateSymptom={handleUpdateDraftSymptom}
-                      />
+                    msg.extractedDraft || msg.associations || msg.noAssociationMessage ? (
+                      <div className="space-y-2.5">
+                        {msg.extractedDraft && (
+                          <SymptomExtractionCard
+                            draft={msg.extractedDraft}
+                            onConfirm={handleConfirmDraft}
+                            onDiscard={handleDiscardDraft}
+                            onUpdateSymptom={handleUpdateDraftSymptom}
+                          />
+                        )}
+                        {(msg.associations?.length > 0 ||
+                          msg.noAssociationMessage) && (
+                          <MedicationAssociationCards
+                            associations={msg.associations}
+                            noAssociationMessage={msg.noAssociationMessage}
+                          />
+                        )}
+                      </div>
                     ) : null
                   }
                 />

@@ -1,4 +1,5 @@
 import { addDaysIso, getTodayIsoDate } from "../utils/dateUtils";
+import { matchMedicationSideEffects } from "./sideEffectService";
 import {
   extractFollowUpDetails,
   extractStructuredSymptoms,
@@ -198,14 +199,24 @@ function generateMockAssistantResponse(
     const stillNeedsFollowUp = draftPayload.symptoms.some(
       (s) => !s.severity || (!s.onset && !s.duration)
     );
+
+    // Urgent red-flag signs bypass waiting for matching
+    const sideEffectMatch = extraction.urgentGuidance
+      ? { associations: [], message: null }
+      : matchMedicationSideEffects(activeMeds, draftPayload.symptoms);
+
     const followUpLine = stillNeedsFollowUp
       ? `\n\n${buildFollowUpPrompt(draftPayload.symptoms)}`
       : "\n\nPlease review the structured symptom summary below and click **Confirm Symptoms** or **Edit Details**.";
 
     return {
-      content: `I have noted ${symptomNames} as a draft symptom entry from your message.${followUpLine}\n\n*Simulated Demo Response: Informational support only — consult a qualified healthcare professional for medical evaluation.*`,
+      content: extraction.urgentGuidance
+        ? `I noticed potentially urgent warning signs in your message (${symptomNames}). Please prioritize seeking immediate medical care.${followUpLine}\n\n*Simulated Demo Response.*`
+        : `I have noted ${symptomNames} as a draft symptom entry from your message.${followUpLine}\n\n*Simulated Demo Response: Informational support only — consult a qualified healthcare professional before changing any medication.*`,
       urgentGuidance: extraction.urgentGuidance,
       extractedDraft: draftPayload,
+      associations: sideEffectMatch.associations,
+      noAssociationMessage: sideEffectMatch.message,
       mergedIntoMessageId: hasOverlap ? latestDraftMsg.id : null,
     };
   }
@@ -235,6 +246,8 @@ function generateMockAssistantResponse(
       (s) => !s.severity || (!s.onset && !s.duration)
     );
 
+    const sideEffectMatch = matchMedicationSideEffects(activeMeds, updatedSymptoms);
+
     return {
       content: `Thank you — I updated your existing symptom entry without creating a duplicate.${
         stillMissing
@@ -242,6 +255,8 @@ function generateMockAssistantResponse(
           : "\n\nEverything looks structured below. Click **Confirm Symptoms** when ready."
       }\n\n*Simulated Demo Response.*`,
       extractedDraft: updatedDraft,
+      associations: sideEffectMatch.associations,
+      noAssociationMessage: sideEffectMatch.message,
       mergedIntoMessageId: latestDraftMsg.id,
     };
   }
@@ -511,7 +526,13 @@ export async function sendMessage(
             ...c,
             messages: c.messages.map((m) =>
               m.id === generated.mergedIntoMessageId
-                ? { ...m, extractedDraft: generated.extractedDraft }
+                ? {
+                    ...m,
+                    extractedDraft: generated.extractedDraft,
+                    associations: generated.associations || m.associations,
+                    noAssociationMessage:
+                      generated.noAssociationMessage || m.noAssociationMessage,
+                  }
                 : m
             ),
           }
