@@ -14,6 +14,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { MedicationAnalyticsCharts } from "../components/reports/MedicationAnalyticsCharts";
+import { SymptomAnalyticsPanel } from "../components/reports/SymptomAnalyticsPanel";
 import { Badge, Button, Card, CardSkeleton, EmptyState } from "../components/ui";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -343,18 +344,25 @@ export default function ReportsPage() {
         />
       )}
 
-      {(activeTab === "symptom" || activeTab === "doctor") && (
+      {activeTab === "symptom" && (
+        <SymptomAnalyticsPanel
+          dateRange={dateRange}
+          analyticsOptions={analyticsOptions}
+        />
+      )}
+
+      {activeTab === "doctor" && (
         <Card className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h3 className="text-base font-bold text-[#0F172A]">
-              {TABS.find((t) => t.id === activeTab)?.label}
+              Doctor Reports
             </h3>
             <Badge variant="primary">
               {dateRange.fromDate} → {dateRange.toDate}
             </Badge>
           </div>
           <p className="text-sm text-[#64748B]">
-            This tab will be populated in the next implementation step.
+            Customizable doctor report builder and report history will appear here in the next step.
           </p>
         </Card>
       )}
