@@ -1,9 +1,12 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Bot, MessageSquarePlus, ShieldAlert } from "lucide-react";
-import { Button, Card } from "../ui";
+import { Badge, Button, Card } from "../ui";
 
-export function AssistantShortcutCard({ onReportSymptom }) {
+export function AssistantShortcutCard({
+  ongoingSymptomsCount = 0,
+  onReportSymptom,
+}) {
   const navigate = useNavigate();
 
   return (
@@ -13,11 +16,18 @@ export function AssistantShortcutCard({ onReportSymptom }) {
           <Bot className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
-          <h3 className="text-base font-bold text-white">
-            AI Health Assistant
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-bold text-white">
+              AI Health Assistant
+            </h3>
+            {ongoingSymptomsCount > 0 && (
+              <Badge variant="warning" className="text-[10px]">
+                {ongoingSymptomsCount} ongoing
+              </Badge>
+            )}
+          </div>
           <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            Log how you&apos;re feeling or ask general medication timing questions to prepare notes for your care team.
+            Report symptoms, review possible medication associations, or ask about your current schedule.
           </p>
         </div>
       </div>
@@ -45,7 +55,7 @@ export function AssistantShortcutCard({ onReportSymptom }) {
           onClick={onReportSymptom}
           className="flex-1 bg-transparent border-slate-600 text-white hover:bg-slate-800 hover:border-slate-500"
         >
-          Report Symptom
+          Quick Log
         </Button>
       </div>
     </Card>

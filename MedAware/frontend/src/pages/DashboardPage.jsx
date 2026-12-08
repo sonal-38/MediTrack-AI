@@ -5,10 +5,13 @@ import { Calendar, Plus } from "lucide-react";
 import { AdherenceChart } from "../components/dashboard/AdherenceChart";
 import { AddMedicineModal } from "../components/dashboard/AddMedicineModal";
 import { AssistantShortcutCard } from "../components/dashboard/AssistantShortcutCard";
+import { CorrectStatusModal } from "../components/dashboard/CorrectStatusModal";
+import { DailyProgressCard } from "../components/dashboard/DailyProgressCard";
 import { MedicationTimeline } from "../components/dashboard/MedicationTimeline";
 import { QuickActionsCard } from "../components/dashboard/QuickActionsCard";
 import { RecentSymptomsCard } from "../components/dashboard/RecentSymptomsCard";
 import { ReportSymptomModal } from "../components/dashboard/ReportSymptomModal";
+import { SkipDoseModal } from "../components/dashboard/SkipDoseModal";
 import { SummaryCards } from "../components/dashboard/SummaryCards";
 import { UpcomingMedicationCard } from "../components/dashboard/UpcomingMedicationCard";
 import { Badge, Button, CardSkeleton } from "../components/ui";
@@ -26,16 +29,20 @@ export default function DashboardPage() {
     todayDoses,
     weeklyAdherence,
     symptomReports,
+    todayIso,
     isLoading,
     metrics,
     markDoseTaken,
     skipDose,
+    updateDoseStatus,
     addMedicine,
     addSymptomReport,
   } = useMedication();
 
   const [addMedicineOpen, setAddMedicineOpen] = useState(false);
   const [reportSymptomOpen, setReportSymptomOpen] = useState(false);
+  const [skipDoseTarget, setSkipDoseTarget] = useState(null);
+  const [correctDoseTarget, setCorrectDoseTarget] = useState(null);
 
   const firstName = user?.firstName || "Alex";
   const currentDate = getTodayDisplayDate();
@@ -108,7 +115,8 @@ export default function DashboardPage() {
           <MedicationTimeline
             doses={todayDoses}
             onMarkTaken={markDoseTaken}
-            onSkipDose={skipDose}
+            onOpenSkip={(dose) => setSkipDoseTarget(dose)}
+            onOpenCorrect={(dose) => setCorrectDoseTarget(dose)}
             onAddClick={() => setAddMedicineOpen(true)}
           />
 
@@ -117,8 +125,11 @@ export default function DashboardPage() {
 
         {/* Right Secondary Column */}
         <div className="lg:col-span-4 space-y-6">
+          <DailyProgressCard metrics={metrics} />
+
           <UpcomingMedicationCard
             nextDose={metrics.nextUpcomingDose}
+            todayIso={todayIso}
             onMarkTaken={markDoseTaken}
           />
 
@@ -129,11 +140,13 @@ export default function DashboardPage() {
           />
 
           <AssistantShortcutCard
+            ongoingSymptomsCount={metrics.ongoingSymptomsCount}
             onReportSymptom={() => setReportSymptomOpen(true)}
           />
 
           <RecentSymptomsCard
             reports={symptomReports}
+            ongoingCount={metrics.ongoingSymptomsCount}
             onReportClick={() => setReportSymptomOpen(true)}
           />
         </div>
@@ -151,6 +164,20 @@ export default function DashboardPage() {
         onClose={() => setReportSymptomOpen(false)}
         medicines={medicines}
         onSubmit={addSymptomReport}
+      />
+
+      <SkipDoseModal
+        dose={skipDoseTarget}
+        isOpen={Boolean(skipDoseTarget)}
+        onClose={() => setSkipDoseTarget(null)}
+        onConfirmSkip={skipDose}
+      />
+
+      <CorrectStatusModal
+        dose={correctDoseTarget}
+        isOpen={Boolean(correctDoseTarget)}
+        onClose={() => setCorrectDoseTarget(null)}
+        onSave={updateDoseStatus}
       />
     </motion.div>
   );
