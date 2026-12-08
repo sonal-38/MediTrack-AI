@@ -43,43 +43,33 @@ def create_medicine_endpoint() -> JsonResult:
     security:
       - BearerAuth: []
     summary: Add a new medicine manually for the authenticated user
-    description: Validates request body, derives user_id strictly from the verified JWT, sets source='manual' and status='active', and persists to Supabase.
+    description: Validates request body, derives user_id strictly from the verified JWT, sets source='manual' and status='active', persists to Supabase, and returns a non-blocking duplicate warning if a similar active entry exists.
     parameters:
       - in: body
         name: body
         required: true
         schema:
-          type: object
-          required:
-            - medicine_name
-          properties:
-            medicine_name:
-              type: string
-              example: Paracetamol
-            generic_name:
-              type: string
-              example: Paracetamol
-            strength:
-              type: string
-              example: 500 mg
-            medicine_form:
-              type: string
-              example: tablet
+          $ref: '#/definitions/MedicineCreateRequest'
     responses:
       201:
         description: Medicine created successfully
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineCreateData'
       400:
         description: Malformed JSON request body
         schema:
           $ref: '#/definitions/ErrorResponse'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
         schema:
           $ref: '#/definitions/ErrorResponse'
       422:
-        description: Validation error (blank name, invalid date range, or unexpected protected field)
+        description: Validation failed (blank medicine_name, invalid date range, unsupported form, or forbidden protected field)
         schema:
           $ref: '#/definitions/ErrorResponse'
       503:
@@ -105,50 +95,67 @@ def list_medicines_endpoint() -> JsonResult:
       - Medicines
     security:
       - BearerAuth: []
-    summary: Retrieve paginated medicines with search, filtering, and sorting
-    description: Supports pagination (default 20, max 100), medicine/generic search, status, form, source, and deterministic sorting.
+    summary: Retrieve paginated medicines with search, filtering, and deterministic sorting
+    description: Supports pagination (default 20, max 100), medicine/generic search, status/form/source filters, and explicit sorting.
     parameters:
       - in: query
         name: page
         type: integer
         default: 1
+        description: Page number (1-indexed)
       - in: query
         name: limit
         type: integer
         default: 20
+        description: Items per page (1-100)
       - in: query
         name: search
         type: string
+        description: Search by medicine_name or generic_name
       - in: query
         name: status
         type: string
         enum: [active, completed, archived, all]
+        default: all
       - in: query
         name: medicine_form
         type: string
+        description: Filter by canonical medicine form or 'other'
       - in: query
         name: source
         type: string
         enum: [manual, ocr_confirmed, ocr, all]
+        default: all
       - in: query
         name: sort_by
         type: string
         enum: [created_at, updated_at, medicine_name, start_date, status]
+        default: created_at
       - in: query
         name: sort_order
         type: string
         enum: [asc, desc]
+        default: desc
     responses:
       200:
-        description: Medicines retrieved successfully
+        description: Paginated medicines retrieved successfully
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineListData'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
         schema:
           $ref: '#/definitions/ErrorResponse'
       422:
         description: Invalid query filter parameters
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      503:
+        description: Database service unavailable
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
@@ -170,14 +177,23 @@ def get_medicine_summary_endpoint() -> JsonResult:
       - Medicines
     security:
       - BearerAuth: []
-    summary: Retrieve medicine counts by status and source plus recently added items
+    summary: Retrieve total, active, archived, manual, OCR-confirmed counts and recent medicines
     responses:
       200:
         description: Medicine summary retrieved successfully
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineSummaryData'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      503:
+        description: Database service unavailable
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
@@ -197,7 +213,7 @@ def get_medicine_detail_endpoint(medicine_id: str) -> JsonResult:
       - Medicines
     security:
       - BearerAuth: []
-    summary: Retrieve details for an owned medicine UUID
+    summary: Retrieve full details for a single owned medicine UUID
     parameters:
       - in: path
         name: medicine_id
@@ -208,17 +224,26 @@ def get_medicine_detail_endpoint(medicine_id: str) -> JsonResult:
       200:
         description: Medicine details retrieved successfully
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineDetailData'
       400:
-        description: Invalid UUID format
+        description: Invalid medicine UUID format
         schema:
           $ref: '#/definitions/ErrorResponse'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
         schema:
           $ref: '#/definitions/ErrorResponse'
       404:
-        description: Medicine not found or not accessible
+        description: Medicine not found or inaccessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      503:
+        description: Database service unavailable
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
@@ -239,7 +264,7 @@ def update_medicine_endpoint(medicine_id: str) -> JsonResult:
     security:
       - BearerAuth: []
     summary: Update permitted fields of an owned medicine record
-    description: Updates only explicitly provided fields, supports clearing nullable fields via null, validates merged dates, and preserves ownership, source, and historical dose/schedule records.
+    description: Updates only explicitly supplied fields, supports clearing optional fields via null, validates merged start/end dates, and preserves ownership, source, and historical dose/schedule records.
     parameters:
       - in: path
         name: medicine_id
@@ -250,25 +275,23 @@ def update_medicine_endpoint(medicine_id: str) -> JsonResult:
         name: body
         required: true
         schema:
-          type: object
-          properties:
-            strength:
-              type: string
-              example: 650 mg
-            instructions:
-              type: string
-              example: Updated according to prescription
+          $ref: '#/definitions/MedicineUpdateRequest'
     responses:
       200:
         description: Medicine updated successfully
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineDetailData'
       400:
-        description: Malformed JSON or invalid medicine UUID
+        description: Malformed JSON or invalid medicine UUID format
         schema:
           $ref: '#/definitions/ErrorResponse'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
         schema:
           $ref: '#/definitions/ErrorResponse'
       404:
@@ -276,7 +299,11 @@ def update_medicine_endpoint(medicine_id: str) -> JsonResult:
         schema:
           $ref: '#/definitions/ErrorResponse'
       422:
-        description: Validation error or forbidden protected field
+        description: Validation error, invalid merged date range, or forbidden protected field
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      503:
+        description: Database service unavailable
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
@@ -298,7 +325,7 @@ def archive_medicine_endpoint(medicine_id: str) -> JsonResult:
       - Medicines
     security:
       - BearerAuth: []
-    summary: Archive an owned medicine while preserving historical records
+    summary: Archive an owned medicine while preserving historical dose, symptom, and report records
     parameters:
       - in: path
         name: medicine_id
@@ -307,15 +334,20 @@ def archive_medicine_endpoint(medicine_id: str) -> JsonResult:
         format: uuid
     responses:
       200:
-        description: Medicine archived (or already archived)
+        description: Medicine archived successfully
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineDetailData'
       400:
         description: Invalid UUID format
         schema:
           $ref: '#/definitions/ErrorResponse'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
         schema:
           $ref: '#/definitions/ErrorResponse'
       404:
@@ -323,7 +355,11 @@ def archive_medicine_endpoint(medicine_id: str) -> JsonResult:
         schema:
           $ref: '#/definitions/ErrorResponse'
       409:
-        description: Active schedules exist and must be handled before archiving
+        description: Active or upcoming medication schedules exist and must be handled first
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      503:
+        description: Database service unavailable
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
@@ -343,7 +379,7 @@ def restore_medicine_endpoint(medicine_id: str) -> JsonResult:
       - Medicines
     security:
       - BearerAuth: []
-    summary: Restore an owned archived medicine without automatically restarting past schedules
+    summary: Restore an archived medicine to active without automatically restarting previous schedules
     parameters:
       - in: path
         name: medicine_id
@@ -352,19 +388,28 @@ def restore_medicine_endpoint(medicine_id: str) -> JsonResult:
         format: uuid
     responses:
       200:
-        description: Medicine restored (or already active)
+        description: Medicine restored successfully
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineDetailData'
       400:
         description: Invalid UUID format
         schema:
           $ref: '#/definitions/ErrorResponse'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
         schema:
           $ref: '#/definitions/ErrorResponse'
       404:
         description: Medicine not found or inaccessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      503:
+        description: Database service unavailable
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
@@ -384,7 +429,7 @@ def delete_medicine_endpoint(medicine_id: str) -> JsonResult:
       - Medicines
     security:
       - BearerAuth: []
-    summary: Delete an owned medicine only if no protected history references it
+    summary: Permanently delete an owned medicine only when no protected schedules, doses, or symptoms reference it
     parameters:
       - in: path
         name: medicine_id
@@ -395,13 +440,18 @@ def delete_medicine_endpoint(medicine_id: str) -> JsonResult:
       200:
         description: Medicine permanently deleted
         schema:
-          $ref: '#/definitions/SuccessResponse'
+          allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/definitions/MedicineDeleteData'
       400:
         description: Invalid UUID format
         schema:
           $ref: '#/definitions/ErrorResponse'
       401:
-        description: Missing or invalid authentication token
+        description: Missing, expired, or invalid Bearer token
         schema:
           $ref: '#/definitions/ErrorResponse'
       404:
@@ -409,7 +459,11 @@ def delete_medicine_endpoint(medicine_id: str) -> JsonResult:
         schema:
           $ref: '#/definitions/ErrorResponse'
       409:
-        description: Protected schedules, dose logs, or symptom associations reference this medicine
+        description: Protected schedules, dose logs, or symptom associations reference this medicine (archive recommended)
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      503:
+        description: Database service unavailable
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
