@@ -154,3 +154,48 @@ def check_supabase_connectivity(timeout_seconds: float = 3.0) -> Dict[str, Any]:
             "connected": False,
             "status": "unreachable",
         }
+
+
+def build_user_storage_path(user_id: str, item_id: str, filename: str) -> str:
+    """Build strict user-scoped storage path: <user_id>/<item_id>/<sanitized_filename>."""
+    raw_basename = (filename or "document").replace("\\", "/").split("/")[-1].strip()
+    safe_name = "".join(
+        ch for ch in raw_basename if ch.isalnum() or ch in "._-"
+    ).lstrip(".") or "document"
+    return f"{user_id.strip()}/{item_id.strip()}/{safe_name}"
+
+
+def create_private_signed_url(
+    access_token: str,
+    user_id: str,
+    bucket_name: str,
+    storage_path: str,
+    expires_in_seconds: int = 300,
+) -> str:
+    """Create a short-lived signed URL only after verifying user folder ownership."""
+    if bucket_name not in {"medical-documents", "health-reports"}:
+        raise BadRequestException(
+            message="Unsupported storage bucket requested",
+            code="INVALID_STORAGE_BUCKET",
+        )
+    expected_prefix = f"{user_id.strip()}/"
+    if not storage_path or not storage_path.startswith(expected_prefix):
+        raise ForbiddenException(
+            message="Access to another user's storage object is forbidden",
+            code="FORBIDDEN",
+        )
+    bounded_ttl = max(60, min(int(expires_in_seconds), 900))
+    client = create_user_supabase_client(access_token)
+    result = execute_supabase_operation(
+        lambda: client.storage.from_(bucket_name).create_signed_url(
+            storage_path, bounded_ttl
+        )
+    )
+    if isinstance(result, dict):
+        signed = result.get("signedURL") or result.get("signedUrl") or ""
+        if signed:
+            return signed
+    raise ServiceUnavailableException(
+        message="Unable to generate signed storage URL",
+        code="STORAGE_SIGNED_URL_ERROR",
+    )

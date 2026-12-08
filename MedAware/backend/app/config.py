@@ -15,7 +15,9 @@ UNSAFE_SECRET_PLACEHOLDERS = {
     "replace-with-a-strong-random-secret-key",
     "secret",
 }
-DEFAULT_MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB
+DEFAULT_DOCUMENT_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB max document payload
+MULTIPART_OVERHEAD_BYTES = 1 * 1024 * 1024  # 1 MB multipart/form-data envelope allowance
+DEFAULT_MAX_CONTENT_LENGTH = DEFAULT_DOCUMENT_SIZE_BYTES + MULTIPART_OVERHEAD_BYTES  # 11 MB
 
 # Load local .env if present without overriding already-set process env variables.
 load_dotenv(dotenv_path=BACKEND_DIR / ".env", override=False)
@@ -64,6 +66,7 @@ class BaseConfig:
         self.HOST = os.getenv("HOST", "127.0.0.1")
         self.PORT = _parse_int(os.getenv("PORT"), 5000)
         self.LOG_LEVEL = (os.getenv("LOG_LEVEL") or "INFO").strip().upper()
+        self.MAX_DOCUMENT_SIZE_BYTES = DEFAULT_DOCUMENT_SIZE_BYTES
         self.MAX_CONTENT_LENGTH = _parse_int(
             os.getenv("MAX_CONTENT_LENGTH"), DEFAULT_MAX_CONTENT_LENGTH
         )
@@ -136,6 +139,7 @@ class TestingConfig(BaseConfig):
         self.APP_ENV = "testing"
         self.SECRET_KEY = os.getenv("SECRET_KEY") or "testing-secret-key-medaware"
         self.LOG_LEVEL = os.getenv("LOG_LEVEL") or "WARNING"
+        self.SUPABASE_ENABLED = False
 
 
 class ProductionConfig(BaseConfig):

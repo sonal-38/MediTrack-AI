@@ -5,12 +5,16 @@ import pytest
 from app import create_app
 
 
-def test_testing_config_defaults_and_upload_limit() -> None:
+def test_testing_config_defaults_and_upload_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MAX_CONTENT_LENGTH", raising=False)
     app = create_app("testing")
     assert app.config["APP_ENV"] == "testing"
     assert app.config["TESTING"] is True
     assert app.config["DEBUG"] is False
-    assert app.config["MAX_CONTENT_LENGTH"] == 10 * 1024 * 1024
+    assert app.config["MAX_DOCUMENT_SIZE_BYTES"] == 10 * 1024 * 1024
+    assert app.config["MAX_CONTENT_LENGTH"] == 11 * 1024 * 1024
 
 
 def test_invalid_environment_name_raises_value_error() -> None:
