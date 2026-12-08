@@ -10,10 +10,12 @@ from app.schemas.base import StrictBaseSchema
 SUPPORTED_MEDICINE_FORMS: Dict[str, str] = {
     "tablet": "Tablet",
     "capsule": "Capsule",
+    "softgel": "Softgel",
     "syrup": "Syrup",
     "drops": "Drops",
     "inhaler": "Inhaler",
     "injection": "Injection",
+    "topical": "Topical",
     "cream": "Cream",
     "ointment": "Ointment",
     "gel": "Gel",
