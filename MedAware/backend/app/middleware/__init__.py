@@ -1,6 +1,10 @@
-"""Request/response middleware, security, and error handlers package."""
+"""Request/response middleware, security, JWT auth, and error handlers package."""
 
-from app.middleware.auth import extract_bearer_token, require_auth
+from app.middleware.auth_middleware import (
+    extract_bearer_token,
+    require_auth,
+    verify_supabase_access_token,
+)
 from app.middleware.error_handler import (
     AppException,
     BadRequestException,
@@ -28,4 +32,5 @@ __all__ = [
     "register_error_handlers",
     "register_security_headers",
     "require_auth",
+    "verify_supabase_access_token",
 ]
