@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import {
@@ -14,7 +15,14 @@ import { MedicationContextPanel } from "../components/assistant/MedicationContex
 import { Badge, Button, ConfirmDialog } from "../components/ui";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { getTodayIsoDate } from "../utils/dateUtils";
+import {
+  createConversation,
+  deleteConversation,
+  getConversations,
+  renameConversation,
+  retryMessage,
+  sendMessage,
+} from "../services/chatbotService";
 
 const STARTER_PROMPTS = [
   "I am experiencing a headache.",
@@ -24,61 +32,45 @@ const STARTER_PROMPTS = [
   "Show my medication adherence.",
 ];
 
-function createDemoReply(userText, { medicines, metrics }) {
-  const lower = userText.toLowerCase();
-  if (lower.includes("current medication") || lower.includes("medicines")) {
-    const active = medicines.filter((m) => m.status === "Active");
-    const list = active
-      .map((m) => `- **${m.name}** (${m.strength || "strength not set"}) — ${m.isScheduled ? "Scheduled" : "Not scheduled"}`)
-      .join("\n");
-    return `Here are your active medicines in this demo workspace:\n\n${list || "- No active medicines found."}\n\n*Simulated demo response — consult a healthcare professional for clinical guidance.*`;
-  }
-  if (lower.includes("adherence")) {
-    return `Today's medication progress in this demo workspace:\n\n- **Taken:** ${metrics.takenTodayCount} of ${metrics.scheduledTodayCount} scheduled doses\n- **Completion rate:** ${metrics.adherencePercentage}%\n\n*Simulated demo response.*`;
-  }
-  return `Thank you for sharing: "${userText}"\n\nThis is a **simulated demo response** for the Step 4.1 AI Health Assistant interface. Structured symptom extraction and medication association matching will be connected in the next steps.\n\nPlease remember that MedAware provides informational support only and is not a replacement for professional medical advice.`;
-}
-
 export default function AssistantPage() {
   usePageTitle("AI Health Assistant");
-  const { medicines, schedules, symptomReports, metrics } = useMedication();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const {
+    medicines,
+    schedules,
+    todayDoses,
+    symptomReports,
+    metrics,
+  } = useMedication();
 
-  const [conversations, setConversations] = useState([
-    {
-      id: "conv-welcome-1",
-      title: "Morning check-in (Demo)",
-      createdAt: `${getTodayIsoDate()}T09:00:00`,
-      updatedAt: `${getTodayIsoDate()}T09:05:00`,
-      messages: [
-        {
-          id: "msg-demo-1",
-          conversationId: "conv-welcome-1",
-          role: "user",
-          content: "Show my current medications.",
-          timestampLabel: "09:00 AM",
-          status: "sent",
-        },
-        {
-          id: "msg-demo-2",
-          conversationId: "conv-welcome-1",
-          role: "assistant",
-          content:
-            "Here is a summary of your active demonstration medicines. You can also ask about your adherence or tell me how you are feeling.\n\n- **Metformin** (500 mg)\n- **Lisinopril** (10 mg)\n- **Vitamin D3** (1000 IU)\n\n*Informational support only — not a substitute for professional medical advice.*",
-          timestampLabel: "09:00 AM",
-          status: "sent",
-        },
-      ],
-    },
-  ]);
-
-  const [activeConversationId, setActiveConversationId] = useState(null);
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState(() => {
+    return (
+      location.state?.conversationId ||
+      searchParams.get("conversationId") ||
+      null
+    );
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [contextOpen, setContextOpen] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [pendingUserPreview, setPendingUserPreview] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const generationTimerRef = useRef(null);
+  const abortControllerRef = useRef(null);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    getConversations().then((list) => {
+      if (active) setConversations(list);
+    });
+    return () => {
+      active = false;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConversationId) || null,
@@ -87,31 +79,34 @@ export default function AssistantPage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [activeConversation?.messages?.length, isGenerating]);
+  }, [activeConversation?.messages?.length, isGenerating, pendingUserPreview]);
 
-  useEffect(() => {
-    return () => {
-      if (generationTimerRef.current) {
-        clearTimeout(generationTimerRef.current);
-      }
-    };
-  }, []);
+  const contextData = useMemo(
+    () => ({
+      medicines,
+      schedules,
+      todayDoses,
+      symptomReports,
+      metrics,
+    }),
+    [medicines, schedules, todayDoses, symptomReports, metrics]
+  );
 
   const handleNewConversation = () => {
     if (isGenerating) return;
     setActiveConversationId(null);
   };
 
-  const handleRenameConversation = (convId, newTitle) => {
-    setConversations((prev) =>
-      prev.map((c) => (c.id === convId ? { ...c, title: newTitle } : c))
-    );
+  const handleRenameConversation = async (convId, newTitle) => {
+    await renameConversation(convId, newTitle);
+    setConversations(await getConversations());
     toast.success("Conversation renamed.");
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setConversations((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+    await deleteConversation(deleteTarget.id);
+    setConversations(await getConversations());
     if (activeConversationId === deleteTarget.id) {
       setActiveConversationId(null);
     }
@@ -119,119 +114,82 @@ export default function AssistantPage() {
     setDeleteTarget(null);
   };
 
-  const handleSend = (text) => {
-    const nowTime = new Intl.DateTimeFormat("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date());
-    const nowIso = new Date().toISOString();
+  const handleSend = async (text) => {
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     let targetId = activeConversationId;
-    const userMsg = {
-      id: `msg-u-${Date.now()}`,
-      conversationId: targetId || "",
-      role: "user",
-      content: text,
-      timestampLabel: nowTime,
-      status: "sent",
-    };
-
     if (!targetId) {
-      targetId = `conv-${Date.now()}`;
-      userMsg.conversationId = targetId;
-      const newConv = {
-        id: targetId,
-        title: text.length > 42 ? `${text.slice(0, 42)}...` : text,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-        messages: [userMsg],
-      };
-      setConversations((prev) => [newConv, ...prev]);
-      setActiveConversationId(targetId);
-    } else {
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === targetId
-            ? {
-                ...c,
-                updatedAt: nowIso,
-                messages: [...c.messages, userMsg],
-              }
-            : c
-        )
+      const created = await createConversation(
+        text.length > 44 ? `${text.slice(0, 44)}...` : text
       );
+      targetId = created.id;
+      setConversations(await getConversations());
+      setActiveConversationId(targetId);
     }
 
+    setPendingUserPreview({
+      id: `pending-${Date.now()}`,
+      role: "user",
+      content: text,
+      timestampLabel: "Sending...",
+      status: "sent",
+    });
     setIsGenerating(true);
-    generationTimerRef.current = setTimeout(() => {
-      const replyContent = createDemoReply(text, { medicines, metrics });
-      const assistantMsg = {
-        id: `msg-a-${Date.now()}`,
-        conversationId: targetId,
-        role: "assistant",
-        content: replyContent,
-        timestampLabel: new Intl.DateTimeFormat("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }).format(new Date()),
-        status: "sent",
-      };
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === targetId
-            ? {
-                ...c,
-                updatedAt: new Date().toISOString(),
-                messages: [...c.messages, assistantMsg],
-              }
-            : c
-        )
-      );
+
+    try {
+      await sendMessage(targetId, text, contextData, {
+        signal: controller.signal,
+      });
+      setConversations(await getConversations());
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        toast.error("Unable to generate simulated response.");
+      }
+    } finally {
+      setPendingUserPreview(null);
       setIsGenerating(false);
-    }, 900);
+      abortControllerRef.current = null;
+    }
   };
 
   const handleStopGenerating = () => {
-    if (generationTimerRef.current) {
-      clearTimeout(generationTimerRef.current);
-      generationTimerRef.current = null;
-    }
-    setIsGenerating(false);
-    if (activeConversationId) {
-      const stoppedMsg = {
-        id: `msg-stop-${Date.now()}`,
-        conversationId: activeConversationId,
-        role: "assistant",
-        content: "Response generation stopped by user.",
-        timestampLabel: new Intl.DateTimeFormat("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }).format(new Date()),
-        status: "stopped",
-      };
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === activeConversationId
-            ? { ...c, messages: [...c.messages, stoppedMsg] }
-            : c
-        )
-      );
+    abortControllerRef.current?.abort();
+  };
+
+  const handleRetryMessage = async (failedMsg) => {
+    if (!activeConversation || isGenerating) return;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setIsGenerating(true);
+
+    try {
+      await retryMessage(activeConversation.id, failedMsg.id, contextData, {
+        signal: controller.signal,
+      });
+      setConversations(await getConversations());
+    } catch {
+      toast.error("Unable to retry message.");
+    } finally {
+      setIsGenerating(false);
+      abortControllerRef.current = null;
     }
   };
 
-  const handleRetryMessage = (failedMsg) => {
-    if (!activeConversation) return;
-    const msgIdx = activeConversation.messages.findIndex(
-      (m) => m.id === failedMsg.id
-    );
-    const precedingUser = [...activeConversation.messages]
-      .slice(0, msgIdx)
-      .reverse()
-      .find((m) => m.role === "user");
-    if (precedingUser) {
-      handleSend(precedingUser.content);
+  const displayedMessages = useMemo(() => {
+    const base = activeConversation?.messages || [];
+    if (
+      pendingUserPreview &&
+      !base.some((m) => m.role === "user" && m.content === pendingUserPreview.content && m.id === pendingUserPreview.id)
+    ) {
+      // Only show optimistic user bubble while sendMessage is awaiting delay
+      const last = base[base.length - 1];
+      if (!last || last.content !== pendingUserPreview.content || last.role !== "user") {
+        return [...base, pendingUserPreview];
+      }
     }
-  };
+    return base;
+  }, [activeConversation, pendingUserPreview]);
 
   return (
     <motion.div
@@ -254,7 +212,6 @@ export default function AssistantPage() {
 
       {/* Centre: Chat Interface */}
       <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#F8FAFC]">
-        {/* Top Chat Header */}
         <div className="h-14 border-b border-slate-200/80 bg-white px-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#0D9488]">
@@ -287,9 +244,8 @@ export default function AssistantPage() {
           )}
         </div>
 
-        {/* Messages or Welcome Screen */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-4 sm:p-6">
-          {!activeConversation ? (
+          {!activeConversation && !pendingUserPreview ? (
             <div className="h-full flex flex-col items-center justify-center max-w-2xl mx-auto text-center py-6">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0D9488] text-white shadow-sm">
                 <Sparkles className="h-7 w-7" aria-hidden="true" />
@@ -323,7 +279,7 @@ export default function AssistantPage() {
             </div>
           ) : (
             <div className="space-y-5 max-w-3xl mx-auto">
-              {activeConversation.messages.map((msg) => (
+              {displayedMessages.map((msg) => (
                 <ChatMessageBubble
                   key={msg.id}
                   message={msg}
@@ -354,7 +310,6 @@ export default function AssistantPage() {
           )}
         </div>
 
-        {/* Input Composer */}
         <ChatComposer
           onSend={handleSend}
           isGenerating={isGenerating}
