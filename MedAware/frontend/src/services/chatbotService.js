@@ -1,9 +1,9 @@
-import { addDaysIso, getTodayIsoDate } from "../utils/dateUtils";
-import { matchMedicationSideEffects } from "./sideEffectService";
+import { addDaysIso, getTodayIsoDate } from "../utils/dateUtils.js";
+import { matchMedicationSideEffects } from "./sideEffectService.js";
 import {
   extractFollowUpDetails,
   extractStructuredSymptoms,
-} from "./symptomExtractionService";
+} from "./symptomExtractionService.js";
 
 /**
  * In-memory conversation & mock chatbot service.

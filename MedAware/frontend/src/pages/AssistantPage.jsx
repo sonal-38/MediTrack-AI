@@ -282,7 +282,7 @@ export default function AssistantPage() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="h-[calc(100vh-8.5rem)] min-h-[540px] rounded-2xl border border-slate-200/90 bg-[#F8FAFC] shadow-card overflow-hidden flex flex-col lg:flex-row"
+      className="min-h-[640px] lg:h-[calc(100vh-8.5rem)] rounded-2xl border border-slate-200/90 bg-[#F8FAFC] shadow-card overflow-hidden flex flex-col lg:flex-row"
     >
       {/* Left: Conversation History */}
       <ConversationSidebar
@@ -297,7 +297,7 @@ export default function AssistantPage() {
       />
 
       {/* Centre: Chat Interface */}
-      <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#F8FAFC]">
+      <section className="flex-1 flex flex-col min-w-0 min-h-[420px] lg:min-h-0 bg-[#F8FAFC]">
         <div className="h-14 border-b border-slate-200/80 bg-white px-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#0D9488]">
