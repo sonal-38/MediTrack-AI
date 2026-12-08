@@ -7,7 +7,7 @@ from app.services.system_service import (
     get_health_status,
     get_readiness_status,
 )
-from app.utils.responses import JsonResult, ok_response
+from app.utils.responses import JsonResult, ok_response, service_unavailable_response
 
 root_bp = Blueprint("root", __name__)
 health_bp = Blueprint("health", __name__, url_prefix="/api/v1")
@@ -94,8 +94,15 @@ def readiness_check() -> JsonResult:
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
+    data = get_readiness_status()
+    if not data.get("ready", False):
+        return service_unavailable_response(
+            message=data.get("message", "Configured dependency is unreachable"),
+            code="DEPENDENCY_UNAVAILABLE",
+            details=[data],
+        )
     return ok_response(
-        data=get_readiness_status(),
+        data=data,
         message="Core API foundation is ready",
     )
 

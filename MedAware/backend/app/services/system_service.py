@@ -5,6 +5,8 @@ from typing import Any, Dict
 
 from flask import current_app
 
+from app.services.supabase_service import check_supabase_connectivity
+
 
 def get_health_status() -> Dict[str, Any]:
     """Return baseline liveness status for the API server."""
@@ -17,13 +19,10 @@ def get_health_status() -> Dict[str, Any]:
 
 
 def get_readiness_status() -> Dict[str, Any]:
-    """Return dependency readiness without misreporting unconfigured integrations."""
+    """Return dependency readiness and accurate Supabase connection status."""
+    supabase_state = check_supabase_connectivity()
     integrations = {
-        "supabase": {
-            "configured": False,
-            "connected": False,
-            "status": "not_configured",
-        },
+        "supabase": supabase_state,
         "gemini": {
             "configured": False,
             "connected": False,
@@ -41,13 +40,30 @@ def get_readiness_status() -> Dict[str, Any]:
         },
     }
 
-    return {
-        "ready": True,
-        "status": "core_ready_integrations_unconfigured",
-        "message": (
+    supabase_configured = bool(supabase_state.get("configured"))
+    supabase_connected = bool(supabase_state.get("connected"))
+    if supabase_configured and not supabase_connected:
+        status_label = "core_ready_supabase_unreachable"
+        message = (
+            "Core Flask API is running, but configured Supabase service is currently unreachable."
+        )
+    elif supabase_connected:
+        status_label = "ready_with_supabase"
+        message = (
+            "Core Flask API and Supabase connection are ready. "
+            "Gemini, SIDER, and Twilio remain unconfigured."
+        )
+    else:
+        status_label = "core_ready_integrations_unconfigured"
+        message = (
             "Core Flask REST API foundation is ready. "
-            "External integrations (Supabase, Gemini, SIDER, Twilio) are not configured in Phase 7."
-        ),
+            "External integrations (Supabase, Gemini, SIDER, Twilio) are not configured."
+        )
+
+    return {
+        "ready": not (supabase_configured and not supabase_connected),
+        "status": status_label,
+        "message": message,
         "integrations": integrations,
     }
 
