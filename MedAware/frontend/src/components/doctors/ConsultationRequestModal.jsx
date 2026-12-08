@@ -10,10 +10,12 @@ import {
   FilePlus2,
   FileText,
   Phone,
+  Share2,
   ShieldAlert,
   Video,
 } from "lucide-react";
 import { DoctorReportConfigModal } from "../reports/DoctorReportConfigModal";
+import { ShareReportModal } from "../reports/ShareReportModal";
 import { Badge, Button, Input, Modal } from "../ui";
 import { useAuth } from "../../hooks/useAuth";
 import { useMedication } from "../../hooks/useMedication";
@@ -88,6 +90,7 @@ function ConsultationWizardBody({
   const [isSaving, setIsSaving] = useState(false);
   const [savedRecord, setSavedRecord] = useState(null);
   const [newReportOpen, setNewReportOpen] = useState(false);
+  const [shareReportTarget, setShareReportTarget] = useState(null);
 
   const selectedReport = useMemo(
     () => generatedReports.find((r) => r.id === form.reportId) || null,
@@ -550,20 +553,30 @@ function ConsultationWizardBody({
                           </div>
                         </label>
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          leftIcon={<Eye className="h-3.5 w-3.5" />}
-                          onClick={() =>
-                            window.open(
-                              `/reports/preview?reportId=${encodeURIComponent(rep.id)}`,
-                              "_blank",
-                              "noopener,noreferrer"
-                            )
-                          }
-                        >
-                          Preview
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            leftIcon={<Eye className="h-3.5 w-3.5" />}
+                            onClick={() =>
+                              window.open(
+                                `/reports/preview?reportId=${encodeURIComponent(rep.id)}`,
+                                "_blank",
+                                "noopener,noreferrer"
+                              )
+                            }
+                          >
+                            Preview
+                          </Button>
+                          <Button
+                            variant="subtle"
+                            size="sm"
+                            leftIcon={<Share2 className="h-3.5 w-3.5" />}
+                            onClick={() => setShareReportTarget(rep)}
+                          >
+                            Share / PDF
+                          </Button>
+                        </div>
                       </div>
                     );
                   })}
@@ -650,6 +663,12 @@ function ConsultationWizardBody({
           });
           setForm((p) => ({ ...p, reportId: saved.id }));
         }}
+      />
+
+      <ShareReportModal
+        isOpen={Boolean(shareReportTarget)}
+        onClose={() => setShareReportTarget(null)}
+        initialReport={shareReportTarget}
       />
     </>
   );

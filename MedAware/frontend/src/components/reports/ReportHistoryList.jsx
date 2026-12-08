@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Download, Eye, FileText, Trash2 } from "lucide-react";
+import { Download, Eye, FileText, Share2, Trash2 } from "lucide-react";
 import { REPORT_SECTIONS_META } from "./reportConstants";
+import { ShareReportModal } from "./ShareReportModal";
 import {
   Badge,
   Button,
@@ -24,6 +25,7 @@ const SECTION_LABEL_MAP = Object.fromEntries(
 export function ReportHistoryList({ reports = [], onDeleteReport, onCreateNew }) {
   const navigate = useNavigate();
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [shareTarget, setShareTarget] = useState(null);
 
   const handleDownload = (report) => {
     try {
@@ -121,6 +123,14 @@ export function ReportHistoryList({ reports = [], onDeleteReport, onCreateNew })
                     Preview
                   </Button>
                   <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Share2 className="h-3.5 w-3.5" />}
+                    onClick={() => setShareTarget(report)}
+                  >
+                    Share
+                  </Button>
+                  <Button
                     variant="primary"
                     size="sm"
                     leftIcon={<Download className="h-3.5 w-3.5" />}
@@ -155,6 +165,13 @@ export function ReportHistoryList({ reports = [], onDeleteReport, onCreateNew })
             : ""
         }
         confirmLabel="Delete Report"
+      />
+
+      <ShareReportModal
+        isOpen={Boolean(shareTarget)}
+        onClose={() => setShareTarget(null)}
+        initialReport={shareTarget}
+        onOpenCustomize={onCreateNew}
       />
     </Card>
   );

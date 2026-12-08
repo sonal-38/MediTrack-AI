@@ -12,8 +12,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ArrowLeft, Download, Printer, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Download, Printer, Share2, ShieldAlert } from "lucide-react";
 import { BrandLogo } from "../assets/HealthcareIllustrations";
+import { ShareReportModal } from "../components/reports/ShareReportModal";
 import { Badge, Button, Card } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
@@ -86,6 +87,7 @@ export default function ReportPreviewPage() {
   ]);
 
   const [isExporting, setIsExporting] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const has = (sectionId) => report.selectedSections.includes(sectionId);
   const showMedTable = has("currentMedications") || has("medicationSchedules");
@@ -124,6 +126,14 @@ export default function ReportPreviewPage() {
             onClick={() => window.print()}
           >
             Print Report
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<Share2 className="h-4 w-4" />}
+            onClick={() => setShareOpen(true)}
+          >
+            Share Report
           </Button>
           <Button
             variant="primary"
@@ -586,6 +596,12 @@ export default function ReportPreviewPage() {
           </footer>
         </div>
       </article>
+
+      <ShareReportModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        initialReport={report}
+      />
     </div>
   );
 }

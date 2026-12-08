@@ -430,3 +430,10 @@ export function downloadDoctorReportPdf(report) {
   doc.save(filename);
   return filename;
 }
+
+export function createDoctorReportPdfFile(report) {
+  const doc = generateDoctorReportPdf(report);
+  const filename = buildPdfFilename(report);
+  const blob = doc.output("blob");
+  return new File([blob], filename, { type: "application/pdf" });
+}
