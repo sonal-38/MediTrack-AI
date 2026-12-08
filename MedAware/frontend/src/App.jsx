@@ -18,6 +18,7 @@ import RegisterPage from "./pages/RegisterPage";
 import ScanMedicalBillPage from "./pages/ScanMedicalBillPage";
 import SchedulePage from "./pages/SchedulePage";
 import SettingsPage from "./pages/SettingsPage";
+import SymptomHistoryPage from "./pages/SymptomHistoryPage";
 
 export default function App() {
   return (
@@ -64,10 +65,7 @@ export default function App() {
                 element={<MedicationHistoryPage />}
               />
               <Route path="/assistant" element={<AssistantPage />} />
-              <Route
-                path="/symptoms"
-                element={<PlaceholderPage section="symptoms" />}
-              />
+              <Route path="/symptoms" element={<SymptomHistoryPage />} />
               <Route
                 path="/reports"
                 element={<PlaceholderPage section="reports" />}
