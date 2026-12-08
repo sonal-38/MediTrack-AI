@@ -126,6 +126,18 @@ def test_rls_user_isolation_and_cross_user_protections(
         )
         assert res_prof.data == []
 
+        # 2b. User A cannot update or delete User B's medicine
+        res_upd_med = (
+            client_a.table("medicines")
+            .update({"medicine_name": "Hacked Medicine"})
+            .eq("id", med_b["id"])
+            .execute()
+        )
+        assert res_upd_med.data == []
+
+        res_del_med = client_a.table("medicines").delete().eq("id", med_b["id"]).execute()
+        assert res_del_med.data == []
+
         # 3. User A cannot access User B's medical documents
         res_docs = client_a.table("medical_documents").select("*").eq("id", doc_b["id"]).execute()
         assert res_docs.data == []
