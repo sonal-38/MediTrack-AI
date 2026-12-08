@@ -56,7 +56,7 @@ export default function DashboardPage() {
   const [skipDoseTarget, setSkipDoseTarget] = useState(null);
   const [correctDoseTarget, setCorrectDoseTarget] = useState(null);
 
-  const firstName = user?.firstName || "Alex";
+  const firstName = user?.firstName || "there";
   const currentDate = getTodayDisplayDate();
   const defaultReportRange = getDateRangeBounds("this_month", todayIso);
 
@@ -96,7 +96,8 @@ export default function DashboardPage() {
               <Calendar className="h-3.5 w-3.5 text-[#0D9488]" />
               {currentDate}
             </span>
-            <Badge variant="primary">Demo Preview Data</Badge>
+            <Badge variant="success">Authenticated Session</Badge>
+            <Badge variant="warning">Medication Modules: Demo Preview</Badge>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
             Good morning, {firstName}!
@@ -213,7 +214,7 @@ export default function DashboardPage() {
         isOpen={reportConfigOpen}
         onClose={() => setReportConfigOpen(false)}
         initialDateRange={defaultReportRange}
-        defaultPatientName={user?.fullName || "Alex Morgan"}
+        defaultPatientName={user?.fullName || "Patient"}
         onPreviewReport={(cfg) => {
           const snapshot = buildReportSnapshot(cfg, {
             medicines,

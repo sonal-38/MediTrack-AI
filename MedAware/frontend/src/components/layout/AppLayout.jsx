@@ -386,14 +386,14 @@ export function AppLayout() {
                 className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1.5 hover:bg-slate-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
               >
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0D9488] text-xs font-bold text-white">
-                  {user?.avatarInitials || "AM"}
+                  {user?.avatarInitials || "U"}
                 </div>
                 <div className="hidden md:block text-left">
                   <p className="text-xs font-semibold text-[#0F172A] leading-tight">
-                    {user?.fullName || "Alex Morgan"}
+                    {user?.fullName || "Authenticated User"}
                   </p>
                   <p className="text-[11px] text-[#64748B] leading-tight">
-                    {user?.planLabel || "Personal Care"}
+                    {user?.planLabel || "Authenticated Account"}
                   </p>
                 </div>
                 <ChevronDown className="h-4 w-4 text-[#64748B]" />
@@ -403,10 +403,10 @@ export function AppLayout() {
                 <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated z-40">
                   <div className="px-3 py-2 border-b border-slate-100">
                     <p className="text-xs font-semibold text-[#0F172A] truncate">
-                      {user?.fullName || "Alex Morgan"}
+                      {user?.fullName || "Authenticated User"}
                     </p>
                     <p className="text-[11px] text-[#64748B] truncate">
-                      {user?.email || "alex.morgan@medaware.demo"}
+                      {user?.email || ""}
                     </p>
                   </div>
                   <div className="py-1">

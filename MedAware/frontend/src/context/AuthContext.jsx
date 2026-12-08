@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AuthContext } from "./contexts";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { getMyProfile } from "../services/profileService";
 import {
   clearUserCachedState,
   getCurrentSession,
@@ -41,10 +42,28 @@ export function AuthProvider({ children }) {
 
     let active = true;
 
+    const hydrateProfile = async (nextSession) => {
+      if (!nextSession?.access_token) return;
+      try {
+        const profile = await getMyProfile();
+        if (!active || !profile) return;
+        setUser((prev) =>
+          prev && prev.id === nextSession.user?.id
+            ? mapSupabaseUser(nextSession.user, profile)
+            : prev
+        );
+      } catch {
+        // Non-fatal fallback to JWT metadata if Flask API is offline during preview
+      }
+    };
+
     getCurrentSession()
       .then((initialSession) => {
         if (!active) return;
         applySession(initialSession);
+        if (initialSession) {
+          hydrateProfile(initialSession);
+        }
       })
       .catch(() => {
         if (!active) return;
@@ -65,6 +84,9 @@ export function AuthProvider({ children }) {
         clearUserCachedState();
       }
       applySession(nextSession);
+      if (event === "SIGNED_IN" && nextSession) {
+        hydrateProfile(nextSession);
+      }
       setIsInitializing(false);
     });
 
