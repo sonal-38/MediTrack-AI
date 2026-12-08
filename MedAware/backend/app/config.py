@@ -31,6 +31,12 @@ def _parse_int(value: Optional[str], default: int) -> int:
         return default
 
 
+def _parse_bool(value: Optional[str], default: bool = False) -> bool:
+    if value is None or str(value).strip() == "":
+        return default
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _parse_cors_origins(raw_value: Optional[str], default: List[str]) -> List[str]:
     if raw_value is None or not str(raw_value).strip():
         return list(default)
@@ -39,14 +45,14 @@ def _parse_cors_origins(raw_value: Optional[str], default: List[str]) -> List[st
 
 
 class BaseConfig:
-    """Shared defaults and future-integration placeholders across environments."""
+    """Shared defaults and integration settings across environments."""
 
     API_TITLE = "MedGuardian AI API"
     API_VERSION = "1.0.0"
     API_DESCRIPTION = (
-        "Modular Flask REST API foundation for MedAware / MedGuardian AI "
-        "supporting system health monitoring, standardized error handling, "
-        "request tracing, and future healthcare integrations."
+        "Modular Flask REST API for MedAware / MedGuardian AI supporting "
+        "Supabase JWT authentication, user profile management, system health "
+        "monitoring, standardized error handling, and request tracing."
     )
 
     DEBUG = False
@@ -65,17 +71,47 @@ class BaseConfig:
             os.getenv("CORS_ORIGINS"), DEFAULT_DEV_ORIGINS
         )
 
-        # Optional future integration placeholders (not required in Phase 7).
-        self.SUPABASE_URL = os.getenv("SUPABASE_URL", "")
-        self.SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
-        self.SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
+        # Supabase Auth & Database settings (Phase 8)
+        self.SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+        self.SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
+        self.SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip()
+        self.SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+        self.SUPABASE_JWT_AUDIENCE = (
+            os.getenv("SUPABASE_JWT_AUDIENCE") or "authenticated"
+        ).strip()
+        self.SUPABASE_ENABLED = _parse_bool(os.getenv("SUPABASE_ENABLED"), False)
+
+        # Optional future integration placeholders
         self.GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
         self.TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
         self.TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
         self.TWILIO_WHATSAPP_NUMBER = os.getenv("TWILIO_WHATSAPP_NUMBER", "")
 
+    @property
+    def SUPABASE_CLIENT_KEY(self) -> str:
+        """Return publishable key or legacy anon key when configured."""
+        return self.SUPABASE_PUBLISHABLE_KEY or self.SUPABASE_ANON_KEY
+
+    def validate_supabase(self) -> None:
+        """Validate required Supabase fields when the integration is enabled."""
+        if not self.SUPABASE_ENABLED:
+            return
+
+        if not self.SUPABASE_URL or not self.SUPABASE_URL.startswith(("https://", "http://")):
+            raise RuntimeError(
+                "Supabase startup aborted: SUPABASE_URL must be a valid HTTP/HTTPS URL "
+                "when SUPABASE_ENABLED=true."
+            )
+
+        if not self.SUPABASE_CLIENT_KEY:
+            raise RuntimeError(
+                "Supabase startup aborted: SUPABASE_PUBLISHABLE_KEY (or legacy "
+                "SUPABASE_ANON_KEY) is required when SUPABASE_ENABLED=true."
+            )
+
     def validate(self) -> None:
         """Hook for environment-specific startup validation."""
+        self.validate_supabase()
 
 
 class DevelopmentConfig(BaseConfig):
@@ -136,6 +172,8 @@ class ProductionConfig(BaseConfig):
                 "Production startup aborted: wildcard '*' is not allowed in "
                 "CORS_ORIGINS."
             )
+
+        super().validate()
 
 
 CONFIG_CLASSES: dict[str, Type[BaseConfig]] = {
