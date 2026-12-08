@@ -86,5 +86,7 @@ def get_api_info() -> Dict[str, Any]:
             "info": "/api/v1/info",
             "auth_me": "/api/v1/auth/me",
             "profile": "/api/v1/profile",
+            "medicines": "/api/v1/medicines",
+            "medicines_summary": "/api/v1/medicines/summary",
         },
     }

@@ -2,12 +2,17 @@
 
 from typing import Dict
 
-from flask import Blueprint, g
+from flask import Blueprint, g, request
 
 from app.middleware.auth_middleware import require_auth
-from app.schemas.medicine_schema import MedicineCreate
-from app.services.medicine_service import add_medicine
-from app.utils.responses import JsonResult, created_response
+from app.schemas.medicine_schema import MedicineCreate, MedicineFilter
+from app.services.medicine_service import (
+    add_medicine,
+    get_medicine_detail,
+    get_user_medicine_summary,
+    list_medicines,
+)
+from app.utils.responses import JsonResult, created_response, ok_response
 from app.utils.validators import parse_json_body, validate_schema
 
 medicine_bp = Blueprint("medicines", __name__, url_prefix="/api/v1/medicines")
@@ -80,4 +85,137 @@ def create_medicine_endpoint() -> JsonResult:
     return created_response(
         data=result,
         message="Medicine added successfully",
+    )
+
+
+@medicine_bp.get("")
+@require_auth
+def list_medicines_endpoint() -> JsonResult:
+    """List and search authenticated user's medicines
+    ---
+    tags:
+      - Medicines
+    security:
+      - BearerAuth: []
+    summary: Retrieve paginated medicines with search, filtering, and sorting
+    description: Supports pagination (default 20, max 100), medicine/generic search, status, form, source, and deterministic sorting.
+    parameters:
+      - in: query
+        name: page
+        type: integer
+        default: 1
+      - in: query
+        name: limit
+        type: integer
+        default: 20
+      - in: query
+        name: search
+        type: string
+      - in: query
+        name: status
+        type: string
+        enum: [active, completed, archived, all]
+      - in: query
+        name: medicine_form
+        type: string
+      - in: query
+        name: source
+        type: string
+        enum: [manual, ocr_confirmed, ocr, all]
+      - in: query
+        name: sort_by
+        type: string
+        enum: [created_at, updated_at, medicine_name, start_date, status]
+      - in: query
+        name: sort_order
+        type: string
+        enum: [asc, desc]
+    responses:
+      200:
+        description: Medicines retrieved successfully
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      401:
+        description: Missing or invalid authentication token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      422:
+        description: Invalid query filter parameters
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    query_payload = request.args.to_dict(flat=True)
+    filters = validate_schema(MedicineFilter, query_payload)
+    result = list_medicines(_build_user_context(), filters)
+    return ok_response(
+        data=result,
+        message="Medicines retrieved successfully",
+    )
+
+
+@medicine_bp.get("/summary")
+@require_auth
+def get_medicine_summary_endpoint() -> JsonResult:
+    """Get authenticated user's medicine summary counts
+    ---
+    tags:
+      - Medicines
+    security:
+      - BearerAuth: []
+    summary: Retrieve medicine counts by status and source plus recently added items
+    responses:
+      200:
+        description: Medicine summary retrieved successfully
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      401:
+        description: Missing or invalid authentication token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    summary = get_user_medicine_summary(_build_user_context())
+    return ok_response(
+        data=summary,
+        message="Medicine summary retrieved successfully",
+    )
+
+
+@medicine_bp.get("/<medicine_id>")
+@require_auth
+def get_medicine_detail_endpoint(medicine_id: str) -> JsonResult:
+    """Get details for a single owned medicine
+    ---
+    tags:
+      - Medicines
+    security:
+      - BearerAuth: []
+    summary: Retrieve details for an owned medicine UUID
+    parameters:
+      - in: path
+        name: medicine_id
+        required: true
+        type: string
+        format: uuid
+    responses:
+      200:
+        description: Medicine details retrieved successfully
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      400:
+        description: Invalid UUID format
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      401:
+        description: Missing or invalid authentication token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      404:
+        description: Medicine not found or not accessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    medicine = get_medicine_detail(_build_user_context(), medicine_id)
+    return ok_response(
+        data={"medicine": medicine},
+        message="Medicine details retrieved successfully",
     )
