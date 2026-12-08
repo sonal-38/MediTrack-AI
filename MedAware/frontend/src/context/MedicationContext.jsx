@@ -13,6 +13,7 @@ import {
   markNotificationAsRead,
   pauseSchedule as pauseScheduleService,
   resumeSchedule as resumeScheduleService,
+  syncConsultationFollowUpNotifications,
   updateDoseStatus as updateDoseStatusService,
   updateMedicine as updateMedicineService,
   updateReminderPreferences as updateReminderPreferencesService,
@@ -70,6 +71,14 @@ export function MedicationProvider({ children }) {
       setIsLoading(true);
       try {
         const data = await fetchInitialDashboardState();
+        const initialConsultations = await getConsultations();
+        const initialTodayIso = getTodayIsoInTimezone(
+          data.preferences?.timezone || "Asia/Kolkata"
+        );
+        const syncedNotifs = syncConsultationFollowUpNotifications(
+          initialConsultations,
+          initialTodayIso
+        );
         if (!active) return;
         setMedicines(data.medicines);
         setSchedules(data.schedules);
@@ -77,8 +86,8 @@ export function MedicationProvider({ children }) {
         setPreferences(data.preferences);
         setSymptomReports(getSymptoms());
         setGeneratedReports(getGeneratedReports());
-        setConsultations(await getConsultations());
-        setNotifications(data.notifications);
+        setConsultations(initialConsultations);
+        setNotifications(syncedNotifs);
       } finally {
         if (active) setIsLoading(false);
       }
@@ -327,17 +336,27 @@ export function MedicationProvider({ children }) {
     return next;
   }, []);
 
-  const createConsultation = useCallback(async (payload) => {
-    const created = await createConsultationService(payload);
-    setConsultations(await getConsultations());
-    return created;
-  }, []);
+  const createConsultation = useCallback(
+    async (payload) => {
+      const created = await createConsultationService(payload);
+      const nextList = await getConsultations();
+      setConsultations(nextList);
+      setNotifications(syncConsultationFollowUpNotifications(nextList, todayIso));
+      return created;
+    },
+    [todayIso]
+  );
 
-  const updateConsultation = useCallback(async (id, payload) => {
-    const updated = await updateConsultationService(id, payload);
-    setConsultations(await getConsultations());
-    return updated;
-  }, []);
+  const updateConsultation = useCallback(
+    async (id, payload) => {
+      const updated = await updateConsultationService(id, payload);
+      const nextList = await getConsultations();
+      setConsultations(nextList);
+      setNotifications(syncConsultationFollowUpNotifications(nextList, todayIso));
+      return updated;
+    },
+    [todayIso]
+  );
 
   const cancelConsultation = useCallback(async (id) => {
     const updated = await cancelConsultationService(id);
@@ -357,11 +376,16 @@ export function MedicationProvider({ children }) {
     return updated;
   }, []);
 
-  const addConsultationNotes = useCallback(async (id, noteFields) => {
-    const updated = await addConsultationNotesService(id, noteFields);
-    setConsultations(await getConsultations());
-    return updated;
-  }, []);
+  const addConsultationNotes = useCallback(
+    async (id, noteFields) => {
+      const updated = await addConsultationNotesService(id, noteFields);
+      const nextList = await getConsultations();
+      setConsultations(nextList);
+      setNotifications(syncConsultationFollowUpNotifications(nextList, todayIso));
+      return updated;
+    },
+    [todayIso]
+  );
 
   // Derived today's doses sorted chronologically
   const todayDoses = useMemo(() => {

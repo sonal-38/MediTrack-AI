@@ -7,6 +7,7 @@ import { AddMedicineModal } from "../components/dashboard/AddMedicineModal";
 import { AssistantShortcutCard } from "../components/dashboard/AssistantShortcutCard";
 import { CorrectStatusModal } from "../components/dashboard/CorrectStatusModal";
 import { DailyProgressCard } from "../components/dashboard/DailyProgressCard";
+import { DashboardConsultationsCard } from "../components/dashboard/DashboardConsultationsCard";
 import { DashboardReportsWidget } from "../components/dashboard/DashboardReportsWidget";
 import { MedicationTimeline } from "../components/dashboard/MedicationTimeline";
 import { QuickActionsCard } from "../components/dashboard/QuickActionsCard";
@@ -37,6 +38,7 @@ export default function DashboardPage() {
     preferences,
     symptomReports,
     generatedReports,
+    consultations,
     todayIso,
     isLoading,
     metrics,
@@ -157,6 +159,12 @@ export default function DashboardPage() {
 
           <DashboardReportsWidget
             latestReport={generatedReports[0] || null}
+            onOpenReportConfig={() => setReportConfigOpen(true)}
+          />
+
+          <DashboardConsultationsCard
+            consultations={consultations}
+            todayIso={todayIso}
             onOpenReportConfig={() => setReportConfigOpen(true)}
           />
 

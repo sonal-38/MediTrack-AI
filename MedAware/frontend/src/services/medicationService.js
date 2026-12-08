@@ -29,6 +29,7 @@ const STORAGE_KEYS = {
   doses: "medaware_demo_doses_v3",
   preferences: "medaware_demo_prefs_v3",
   notifications: "medaware_demo_notifs_v3",
+  syncedFollowUps: "medaware_synced_followup_notifs_v1",
 };
 
 function delay(ms = 220) {
@@ -841,6 +842,50 @@ export async function clearNotificationsService() {
   await delay(100);
   writeJson(STORAGE_KEYS.notifications, []);
   return [];
+}
+
+export function syncConsultationFollowUpNotifications(consultations = [], todayIso) {
+  if (!Array.isArray(consultations) || consultations.length === 0) {
+    return readJson(STORAGE_KEYS.notifications, () => [...INITIAL_NOTIFICATIONS]);
+  }
+  const refDate = todayIso || getTodayIsoInTimezone("Asia/Kolkata");
+  const seenKeys = readJson(STORAGE_KEYS.syncedFollowUps, () => []);
+  const seenSet = new Set(Array.isArray(seenKeys) ? seenKeys : []);
+  let notifications = readJson(STORAGE_KEYS.notifications, () => [...INITIAL_NOTIFICATIONS]);
+  let changed = false;
+
+  consultations.forEach((c) => {
+    if (
+      !c ||
+      String(c.status || "").toLowerCase() === "cancelled" ||
+      !c.followUpDate ||
+      c.followUpDate < refDate
+    ) {
+      return;
+    }
+    const syncKey = `${c.id}:${c.followUpDate}`;
+    if (seenSet.has(syncKey)) return;
+
+    seenSet.add(syncKey);
+    changed = true;
+    notifications = [
+      {
+        id: `notif-followup-${c.id}-${Date.now()}`,
+        unread: true,
+        time: "Upcoming Follow-Up",
+        category: "consultation",
+        title: `Follow-up planned with ${c.doctorName}`,
+        description: `Simulated reminder for ${c.followUpDate}${c.specialization ? ` (${c.specialization})` : ""}.`,
+      },
+      ...notifications,
+    ].slice(0, 20);
+  });
+
+  if (changed) {
+    writeJson(STORAGE_KEYS.syncedFollowUps, [...seenSet]);
+    writeJson(STORAGE_KEYS.notifications, notifications);
+  }
+  return notifications;
 }
 
 export function createSymptomRecord(payload) {

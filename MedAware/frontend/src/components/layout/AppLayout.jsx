@@ -7,6 +7,7 @@ import {
   BarChart3,
   Bell,
   Bot,
+  CalendarCheck2,
   CalendarClock,
   ChevronDown,
   ChevronLeft,
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { label: "Symptom History", path: "/symptoms", icon: Activity },
   { label: "Reports & Analytics", path: "/reports", icon: BarChart3 },
   { label: "Consult Doctor", path: "/doctors", icon: Stethoscope },
+  { label: "Consultations", path: "/consultations", icon: CalendarCheck2 },
   { label: "Settings", path: "/settings", icon: Settings },
 ];
 
