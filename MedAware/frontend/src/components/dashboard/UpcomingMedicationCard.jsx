@@ -1,8 +1,20 @@
 import React from "react";
+import toast from "react-hot-toast";
 import { CheckCircle2, Clock } from "lucide-react";
 import { Badge, Button, Card } from "../ui";
+import { formatIsoShortDate } from "../../utils/dateUtils";
 
-export function UpcomingMedicationCard({ nextDose, onMarkTaken }) {
+export function UpcomingMedicationCard({ nextDose, todayIso, onMarkTaken }) {
+  const handleMarkTaken = async () => {
+    if (!nextDose) return;
+    try {
+      await onMarkTaken(nextDose.id);
+      toast.success(`${nextDose.medicineName} (${nextDose.scheduledTime}) marked as taken.`);
+    } catch {
+      toast.error("Could not update dose.");
+    }
+  };
+
   return (
     <Card className="border-teal-200/70 bg-gradient-to-br from-white to-teal-50/40">
       <div className="flex items-center justify-between gap-2 mb-3">
@@ -27,23 +39,27 @@ export function UpcomingMedicationCard({ nextDose, onMarkTaken }) {
                 {nextDose.medicineName}
               </h3>
               <p className="text-xs font-medium text-[#64748B]">
-                {nextDose.strength} • {nextDose.dosageInstructions}
+                {nextDose.strength || "Dose"}
+                {nextDose.prescribedDosage ? ` • ${nextDose.prescribedDosage}` : ""}
+                {nextDose.foodInstruction ? ` • ${nextDose.foodInstruction}` : ""}
               </p>
             </div>
           </div>
 
           <div className="mt-4 pt-3 border-t border-teal-100 flex items-center justify-between gap-3">
             <span className="text-xs text-[#64748B]">
-              Next scheduled at{" "}
-              <strong className="text-[#0F172A]">{nextDose.scheduledTime}</strong>
+              Next:{" "}
+              <strong className="text-[#0F172A]">
+                {nextDose.scheduledDate === todayIso
+                  ? `Today, ${nextDose.scheduledTime}`
+                  : `${formatIsoShortDate(nextDose.scheduledDate)}, ${nextDose.scheduledTime}`}
+              </strong>
             </span>
-            <Button
-              variant="subtle"
-              size="sm"
-              onClick={() => onMarkTaken(nextDose.id)}
-            >
-              Mark Taken
-            </Button>
+            {nextDose.scheduledDate === todayIso && (
+              <Button variant="subtle" size="sm" onClick={handleMarkTaken}>
+                Mark Taken
+              </Button>
+            )}
           </div>
         </div>
       ) : (
@@ -56,7 +72,7 @@ export function UpcomingMedicationCard({ nextDose, onMarkTaken }) {
               All scheduled doses addressed
             </p>
             <p className="text-xs text-[#64748B]">
-              You have no remaining upcoming doses for today.
+              You have no remaining upcoming doses in your current window.
             </p>
           </div>
         </div>

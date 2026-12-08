@@ -60,7 +60,13 @@ function getRouteTitle(pathname) {
 
 export function AppLayout() {
   const { user, logout } = useAuth();
-  const { notifications, metrics, markAllNotificationsRead } = useMedication();
+  const {
+    notifications,
+    metrics,
+    markNotificationRead,
+    markAllNotificationsRead,
+    clearNotifications,
+  } = useMedication();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -273,53 +279,90 @@ export function AppLayout() {
                   setNotifOpen((prev) => !prev);
                   setProfileOpen(false);
                 }}
-                aria-label="View notifications"
+                aria-label={`View notifications (${metrics.unreadNotificationsCount} unread)`}
                 className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
               >
                 <Bell className="h-5 w-5" />
                 {metrics.unreadNotificationsCount > 0 && (
-                  <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#EF4444] ring-2 ring-white" />
+                  <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                    {metrics.unreadNotificationsCount}
+                  </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-4 shadow-elevated z-40">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <span className="text-sm font-bold text-[#0F172A]">
-                      Notifications
-                    </span>
-                    <button
-                      type="button"
-                      onClick={markAllNotificationsRead}
-                      className="text-xs font-semibold text-[#0D9488] hover:text-[#0F766E]"
-                    >
-                      Mark all read
-                    </button>
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[92vw] rounded-2xl border border-slate-200 bg-white p-4 shadow-elevated z-40">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                      <span className="text-sm font-bold text-[#0F172A]">
+                        Notification Centre
+                      </span>
+                      <span className="ml-2 text-xs text-[#64748B]">
+                        ({metrics.unreadNotificationsCount} unread)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {metrics.unreadNotificationsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllNotificationsRead}
+                          className="text-xs font-semibold text-[#0D9488] hover:text-[#0F766E]"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearNotifications}
+                          className="text-xs font-semibold text-[#64748B] hover:text-[#EF4444]"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
-                    {notifications.map((item) => (
-                      <div
-                        key={item.id}
-                        className={cn(
-                          "rounded-xl p-3 border text-left transition-colors",
-                          item.unread
-                            ? "border-teal-100 bg-teal-50/40"
-                            : "border-slate-100 bg-slate-50/40"
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-[#0F172A]">
-                            {item.title}
-                          </p>
-                          <span className="text-[11px] text-[#64748B] shrink-0">
-                            {item.time}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-[#64748B]">
-                          {item.description}
-                        </p>
+                  <div className="mt-3 space-y-2.5 max-h-80 overflow-y-auto scrollbar-thin">
+                    {notifications.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-[#64748B]">
+                        No notifications right now (simulated alerts).
                       </div>
-                    ))}
+                    ) : (
+                      notifications.map((item) => (
+                        <div
+                          key={item.id}
+                          className={cn(
+                            "rounded-xl p-3 border text-left transition-colors",
+                            item.unread
+                              ? "border-teal-100 bg-teal-50/40"
+                              : "border-slate-100 bg-slate-50/40"
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-[#0F172A]">
+                              {item.title}
+                            </p>
+                            <span className="text-[11px] text-[#64748B] shrink-0">
+                              {item.time}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-[#64748B]">
+                            {item.description}
+                          </p>
+                          {item.unread && (
+                            <div className="mt-2 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => markNotificationRead(item.id)}
+                                className="text-[11px] font-semibold text-[#0D9488] hover:underline"
+                              >
+                                Mark as Read
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
