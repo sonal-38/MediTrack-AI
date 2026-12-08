@@ -48,6 +48,7 @@ const ROUTE_TITLES = {
   "/assistant": "AI Health Assistant",
   "/symptoms": "Symptom History",
   "/reports": "Reports & Analytics",
+  "/reports/preview": "Doctor Report Preview",
   "/doctors": "Consult Doctor",
   "/settings": "Settings",
 };
