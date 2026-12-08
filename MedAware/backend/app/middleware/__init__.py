@@ -1,8 +1,25 @@
 """Request/response middleware and error handlers package."""
 
-from flask import Flask
+from app.middleware.error_handler import (
+    AppException,
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    NotFoundException,
+    ServiceUnavailableException,
+    UnauthorizedException,
+    ValidationFailedException,
+    register_error_handlers,
+)
 
-
-def register_error_handlers(app: Flask) -> None:
-    """Register default application error handlers."""
-    _ = app
+__all__ = [
+    "AppException",
+    "BadRequestException",
+    "ConflictException",
+    "ForbiddenException",
+    "NotFoundException",
+    "ServiceUnavailableException",
+    "UnauthorizedException",
+    "ValidationFailedException",
+    "register_error_handlers",
+]
