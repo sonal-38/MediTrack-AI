@@ -17,6 +17,7 @@ Apply files strictly in numerical order inside `supabase/migrations/`:
 9. `008_row_level_security.sql` — Strict RLS policies across all private user-owned tables and read-only authenticated access to shared drug catalog tables.
 10. `009_storage_policies.sql` — Private `medical-documents` and `health-reports` storage buckets and owner-scoped storage object policies.
 11. `010_indexes_and_triggers.sql` — Additional query indexes, `updated_at` triggers, cross-user ownership guards, and privileged reminder-worker field protections.
+12. `011_medicine_refinements.sql` — Additive medicine search, source summary, and symptom-reference deletion-check indexes.
 
 ## How to Apply Migrations
 
