@@ -5,9 +5,14 @@ from typing import Dict
 from flask import Blueprint, g, request
 
 from app.middleware.auth_middleware import require_auth
-from app.schemas.medicine_schema import MedicineCreate, MedicineFilter
+from app.schemas.medicine_schema import (
+    MedicineCreate,
+    MedicineFilter,
+    MedicineUpdate,
+)
 from app.services.medicine_service import (
     add_medicine,
+    edit_medicine,
     get_medicine_detail,
     get_user_medicine_summary,
     list_medicines,
@@ -218,4 +223,64 @@ def get_medicine_detail_endpoint(medicine_id: str) -> JsonResult:
     return ok_response(
         data={"medicine": medicine},
         message="Medicine details retrieved successfully",
+    )
+
+
+@medicine_bp.patch("/<medicine_id>")
+@require_auth
+def update_medicine_endpoint(medicine_id: str) -> JsonResult:
+    """Partially update an owned medicine
+    ---
+    tags:
+      - Medicines
+    security:
+      - BearerAuth: []
+    summary: Update permitted fields of an owned medicine record
+    description: Updates only explicitly provided fields, supports clearing nullable fields via null, validates merged dates, and preserves ownership, source, and historical dose/schedule records.
+    parameters:
+      - in: path
+        name: medicine_id
+        required: true
+        type: string
+        format: uuid
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: object
+          properties:
+            strength:
+              type: string
+              example: 650 mg
+            instructions:
+              type: string
+              example: Updated according to prescription
+    responses:
+      200:
+        description: Medicine updated successfully
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      400:
+        description: Malformed JSON or invalid medicine UUID
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      401:
+        description: Missing or invalid authentication token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      404:
+        description: Medicine not found or inaccessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      422:
+        description: Validation error or forbidden protected field
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    raw_body = parse_json_body(require_non_empty=True)
+    validated = validate_schema(MedicineUpdate, raw_body)
+    updated = edit_medicine(_build_user_context(), medicine_id, validated)
+    return ok_response(
+        data={"medicine": updated},
+        message="Medicine updated successfully",
     )
