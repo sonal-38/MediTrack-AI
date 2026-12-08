@@ -46,6 +46,7 @@ def test_production_config_succeeds_with_explicit_secret_and_origins(
 ) -> None:
     monkeypatch.setenv("SECRET_KEY", "strong-production-secret-key-2026")
     monkeypatch.setenv("CORS_ORIGINS", "https://medaware.example.com,https://app.medaware.example.com")
+    monkeypatch.setenv("SUPABASE_ENABLED", "false")
 
     app = create_app("production")
     assert app.config["APP_ENV"] == "production"

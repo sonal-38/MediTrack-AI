@@ -70,6 +70,7 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
         "/api/v1/auth/me",
         "/api/v1/health",
         "/api/v1/info",
+        "/api/v1/medicines",
         "/api/v1/profile",
         "/api/v1/ready",
     ]
