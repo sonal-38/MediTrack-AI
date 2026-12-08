@@ -2,8 +2,10 @@
 
 from flask import Flask
 
+from app.routes.health_routes import health_bp, root_bp
+
 
 def register_blueprints(app: Flask) -> None:
     """Register modular API blueprints on the Flask application."""
-    # Blueprints are registered here as feature route modules are added.
-    _ = app
+    app.register_blueprint(root_bp)
+    app.register_blueprint(health_bp)
