@@ -171,5 +171,38 @@ def build_swagger_template(app: Flask) -> Dict[str, Any]:
                     "endpoints": {"type": "object"},
                 },
             },
+            "AuthIdentityData": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "example": "9f8e7d6c-1234-4abc-9def-1234567890ab"},
+                    "email": {"type": "string", "example": "alex.morgan@example.com"},
+                    "role": {"type": "string", "example": "authenticated"},
+                    "email_verified": {"type": "boolean", "example": True},
+                },
+            },
+            "ProfileData": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "example": "9f8e7d6c-1234-4abc-9def-1234567890ab"},
+                    "email": {"type": "string", "example": "alex.morgan@example.com"},
+                    "full_name": {"type": "string", "example": "Alex Morgan"},
+                    "phone_number": {"type": "string", "example": "+91 98765 43210"},
+                    "date_of_birth": {"type": "string", "format": "date", "example": "1994-05-14"},
+                    "timezone": {"type": "string", "example": "Asia/Kolkata"},
+                    "preferred_language": {"type": "string", "example": "en"},
+                    "created_at": {"type": "string", "format": "date-time"},
+                    "updated_at": {"type": "string", "format": "date-time"},
+                },
+            },
+            "ProfileUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "full_name": {"type": "string", "example": "Alex Morgan"},
+                    "phone_number": {"type": "string", "example": "+91 98765 43210"},
+                    "date_of_birth": {"type": "string", "format": "date", "example": "1994-05-14"},
+                    "timezone": {"type": "string", "example": "Asia/Kolkata"},
+                    "preferred_language": {"type": "string", "example": "en"},
+                },
+            },
         },
     }
