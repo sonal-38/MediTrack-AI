@@ -12,10 +12,13 @@ from app.schemas.medicine_schema import (
 )
 from app.services.medicine_service import (
     add_medicine,
+    archive_user_medicine,
+    delete_user_medicine,
     edit_medicine,
     get_medicine_detail,
     get_user_medicine_summary,
     list_medicines,
+    restore_user_medicine,
 )
 from app.utils.responses import JsonResult, created_response, ok_response
 from app.utils.validators import parse_json_body, validate_schema
@@ -283,4 +286,135 @@ def update_medicine_endpoint(medicine_id: str) -> JsonResult:
     return ok_response(
         data={"medicine": updated},
         message="Medicine updated successfully",
+    )
+
+
+@medicine_bp.patch("/<medicine_id>/archive")
+@require_auth
+def archive_medicine_endpoint(medicine_id: str) -> JsonResult:
+    """Idempotently archive an owned medicine
+    ---
+    tags:
+      - Medicines
+    security:
+      - BearerAuth: []
+    summary: Archive an owned medicine while preserving historical records
+    parameters:
+      - in: path
+        name: medicine_id
+        required: true
+        type: string
+        format: uuid
+    responses:
+      200:
+        description: Medicine archived (or already archived)
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      400:
+        description: Invalid UUID format
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      401:
+        description: Missing or invalid authentication token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      404:
+        description: Medicine not found or inaccessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      409:
+        description: Active schedules exist and must be handled before archiving
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    archived = archive_user_medicine(_build_user_context(), medicine_id)
+    return ok_response(
+        data={"medicine": archived},
+        message="Medicine archived successfully",
+    )
+
+
+@medicine_bp.patch("/<medicine_id>/restore")
+@require_auth
+def restore_medicine_endpoint(medicine_id: str) -> JsonResult:
+    """Idempotently restore an archived medicine to active
+    ---
+    tags:
+      - Medicines
+    security:
+      - BearerAuth: []
+    summary: Restore an owned archived medicine without automatically restarting past schedules
+    parameters:
+      - in: path
+        name: medicine_id
+        required: true
+        type: string
+        format: uuid
+    responses:
+      200:
+        description: Medicine restored (or already active)
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      400:
+        description: Invalid UUID format
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      401:
+        description: Missing or invalid authentication token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      404:
+        description: Medicine not found or inaccessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    restored = restore_user_medicine(_build_user_context(), medicine_id)
+    return ok_response(
+        data={"medicine": restored},
+        message="Medicine restored to active status",
+    )
+
+
+@medicine_bp.delete("/<medicine_id>")
+@require_auth
+def delete_medicine_endpoint(medicine_id: str) -> JsonResult:
+    """Permanently delete an unreferenced medicine
+    ---
+    tags:
+      - Medicines
+    security:
+      - BearerAuth: []
+    summary: Delete an owned medicine only if no protected history references it
+    parameters:
+      - in: path
+        name: medicine_id
+        required: true
+        type: string
+        format: uuid
+    responses:
+      200:
+        description: Medicine permanently deleted
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      400:
+        description: Invalid UUID format
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      401:
+        description: Missing or invalid authentication token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      404:
+        description: Medicine not found or inaccessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      409:
+        description: Protected schedules, dose logs, or symptom associations reference this medicine
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    deleted = delete_user_medicine(_build_user_context(), medicine_id)
+    return ok_response(
+        data=deleted,
+        message="Medicine permanently deleted",
     )
