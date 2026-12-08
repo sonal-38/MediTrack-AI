@@ -9,7 +9,7 @@ import { usePageTitle } from "../hooks/usePageTitle";
 
 export default function ForgotPasswordPage() {
   usePageTitle("Forgot Password");
-  const { forgotPassword, isSubmitting } = useAuth();
+  const { forgotPassword, isSubmitting, isSupabaseConfigured } = useAuth();
 
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -30,9 +30,9 @@ export default function ForgotPasswordPage() {
     try {
       const res = await forgotPassword({ email });
       setSubmittedEmail(res.email);
-      toast.success("Password reset simulation completed.");
-    } catch {
-      toast.error("Unable to process request.");
+      toast.success("Password reset instructions requested.");
+    } catch (err) {
+      toast.error(err?.message || "Unable to process password reset request.");
     }
   };
 
@@ -48,11 +48,14 @@ export default function ForgotPasswordPage() {
           </div>
           <div>
             <h2 className="text-lg font-bold text-[#0F172A]">
-              Check your inbox (Demo)
+              Check your inbox
             </h2>
             <p className="mt-2 text-sm text-[#64748B]">
-              In production, reset instructions would be sent to{" "}
-              <span className="font-semibold text-[#0F172A]">{submittedEmail}</span>.
+              If an account exists for{" "}
+              <span className="font-semibold text-[#0F172A]">
+                {submittedEmail}
+              </span>
+              , a password recovery link has been sent to complete your reset.
             </p>
           </div>
           <Link to="/login" className="block">
@@ -84,6 +87,7 @@ export default function ForgotPasswordPage() {
             variant="primary"
             size="lg"
             isLoading={isSubmitting}
+            disabled={!isSupabaseConfigured}
             className="w-full"
           >
             Send Reset Link

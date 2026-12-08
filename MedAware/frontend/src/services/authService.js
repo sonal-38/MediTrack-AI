@@ -1,101 +1,187 @@
-import { DEMO_USER } from "../data/mockData";
+import { getSupabaseClient, isSupabaseConfigured, supabase } from "../lib/supabase";
 import { getFirstName, getInitials } from "../utils/dateUtils";
 
-const SESSION_KEY = "medaware_demo_session_v1";
+const LEGACY_DEMO_CACHE_KEYS = [
+  "medaware_demo_session_v1",
+  "medaware_demo_medicines_v3",
+  "medaware_demo_schedules_v3",
+  "medaware_demo_doses_v3",
+  "medaware_demo_prefs_v3",
+  "medaware_demo_notifs_v3",
+  "medaware_synced_followup_notifs_v1",
+  "medaware_demo_consultations_v1",
+];
 
 /**
- * Mock authentication service.
- * Strictly avoids storing passwords in browser storage.
- * Replace these functions with Flask + Supabase Auth calls in Phase 2.
+ * Remove cached application state when user logs out or switches accounts.
+ * Never touches Supabase's own internal auth keys directly (handled via signOut).
  */
-function delay(ms = 550) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export function clearUserCachedState() {
+  for (const storage of [localStorage, sessionStorage]) {
+    try {
+      for (const key of LEGACY_DEMO_CACHE_KEYS) {
+        storage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage access errors in restricted environments
+    }
+  }
 }
 
-export function getStoredSession() {
-  try {
-    const raw =
-      localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
+/**
+ * Build a sanitized UI user object from a verified Supabase Auth user and optional DB profile.
+ * Never attaches passwords or raw access tokens to React user objects.
+ */
+export function mapSupabaseUser(authUser, profile = null) {
+  if (!authUser) return null;
+  const meta = authUser.user_metadata || {};
+  const fullName =
+    String(
+      profile?.full_name ||
+        meta.full_name ||
+        meta.name ||
+        authUser.email?.split("@")[0] ||
+        "MedAware User"
+    ).trim();
+
+  return {
+    id: authUser.id,
+    email: authUser.email || "",
+    emailVerified: Boolean(authUser.email_confirmed_at),
+    fullName,
+    firstName: getFirstName(fullName),
+    phone: String(profile?.phone_number || meta.phone_number || meta.phone || "").trim(),
+    dateOfBirth: profile?.date_of_birth || meta.date_of_birth || "",
+    timezone: profile?.timezone || meta.timezone || "Asia/Kolkata",
+    preferredLanguage: profile?.preferred_language || meta.preferred_language || "en",
+    avatarInitials: getInitials(fullName),
+    role: authUser.role || "authenticated",
+    planLabel: "Authenticated Account",
+    isDemoSession: false,
+  };
+}
+
+export async function getCurrentSession() {
+  if (!isSupabaseConfigured || !supabase) {
     return null;
   }
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  return data.session || null;
 }
 
-export function clearStoredSession() {
-  try {
-    localStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    // Ignore storage access errors in restricted environments
+export async function getCurrentAccessToken() {
+  const session = await getCurrentSession();
+  return session?.access_token || null;
+}
+
+export async function refreshSupabaseSession() {
+  if (!isSupabaseConfigured || !supabase) {
+    return null;
   }
+  const { data, error } = await supabase.auth.refreshSession();
+  if (error) throw error;
+  return data.session || null;
 }
 
-export async function mockLogin({ email, rememberMe = true }) {
-  await delay(600);
-
-  const normalizedEmail = String(email || "").trim().toLowerCase();
-  const displayName =
-    normalizedEmail === DEMO_USER.email
-      ? DEMO_USER.fullName
-      : "Alex Morgan";
-
-  // Never store password or secret tokens in demo session state
-  const sessionUser = {
-    id: DEMO_USER.id,
-    fullName: displayName,
-    firstName: getFirstName(displayName),
-    email: normalizedEmail || DEMO_USER.email,
-    phone: DEMO_USER.phone,
-    avatarInitials: getInitials(displayName),
-    planLabel: DEMO_USER.planLabel,
-    isDemoSession: true,
-  };
-
-  try {
-    const storage = rememberMe ? localStorage : sessionStorage;
-    clearStoredSession();
-    storage.setItem(SESSION_KEY, JSON.stringify(sessionUser));
-  } catch {
-    // Ignore storage errors
-  }
-
-  return sessionUser;
-}
-
-export async function mockRegister({ fullName, email, phone }) {
-  await delay(700);
-
-  const cleanName = String(fullName || "Alex Morgan").trim();
+export async function signInWithPassword({ email, password }) {
+  const client = getSupabaseClient();
   const cleanEmail = String(email || "").trim().toLowerCase();
 
-  const sessionUser = {
-    id: `usr_demo_${Date.now()}`,
-    fullName: cleanName,
-    firstName: getFirstName(cleanName),
+  const { data, error } = await client.auth.signInWithPassword({
     email: cleanEmail,
-    phone: String(phone || "").trim(),
-    avatarInitials: getInitials(cleanName),
-    planLabel: "Personal Care (Demo)",
-    isDemoSession: true,
-  };
+    password: String(password || ""),
+  });
 
-  try {
-    clearStoredSession();
-    localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUser));
-  } catch {
-    // Ignore storage errors
+  if (error) {
+    throw error;
   }
 
-  return sessionUser;
+  return {
+    session: data.session,
+    user: mapSupabaseUser(data.user),
+  };
 }
 
-export async function mockForgotPassword({ email }) {
-  await delay(600);
+export async function signUpWithPassword({ fullName, email, phone, password }) {
+  const client = getSupabaseClient();
+  const cleanName = String(fullName || "").trim();
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanPhone = String(phone || "").trim();
+
+  const redirectTo =
+    typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+
+  const { data, error } = await client.auth.signUp({
+    email: cleanEmail,
+    password: String(password || ""),
+    options: {
+      emailRedirectTo: redirectTo,
+      data: {
+        full_name: cleanName,
+        phone_number: cleanPhone || null,
+        timezone: "Asia/Kolkata",
+        preferred_language: "en",
+      },
+    },
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return {
+    session: data.session || null,
+    user: mapSupabaseUser(data.user),
+    emailVerificationRequired: !data.session,
+  };
+}
+
+export async function resendVerificationEmail({ email }) {
+  const client = getSupabaseClient();
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const redirectTo =
+    typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+
+  const { error } = await client.auth.resend({
+    type: "signup",
+    email: cleanEmail,
+    options: { emailRedirectTo: redirectTo },
+  });
+  if (error) throw error;
+}
+
+export async function sendPasswordResetEmail({ email }) {
+  const client = getSupabaseClient();
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const redirectTo =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/reset-password`
+      : undefined;
+
+  const { error } = await client.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo,
+  });
+  if (error) throw error;
+
   return {
     success: true,
-    email: String(email || "").trim(),
-    message:
-      "If an account exists for that email, reset instructions would be sent (demo simulation).",
+    email: cleanEmail,
   };
+}
+
+export async function updatePasswordWithSession({ password }) {
+  const client = getSupabaseClient();
+  const { data, error } = await client.auth.updateUser({
+    password: String(password || ""),
+  });
+  if (error) throw error;
+  return mapSupabaseUser(data.user);
+}
+
+export async function signOutSupabase() {
+  clearUserCachedState();
+  if (isSupabaseConfigured && supabase) {
+    await supabase.auth.signOut();
+  }
 }

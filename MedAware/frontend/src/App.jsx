@@ -19,6 +19,7 @@ import MyMedicinesPage from "./pages/MyMedicinesPage";
 import RegisterPage from "./pages/RegisterPage";
 import ReportPreviewPage from "./pages/ReportPreviewPage";
 import ReportsPage from "./pages/ReportsPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import ScanMedicalBillPage from "./pages/ScanMedicalBillPage";
 import SchedulePage from "./pages/SchedulePage";
 import SettingsPage from "./pages/SettingsPage";
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
 
             {/* Authenticated Application Shell */}
             <Route
