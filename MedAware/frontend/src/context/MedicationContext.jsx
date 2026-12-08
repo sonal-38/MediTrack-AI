@@ -31,6 +31,12 @@ import {
   upsertSymptomsFromExtraction,
 } from "../services/symptomService";
 import {
+  buildReportSnapshot,
+  deleteGeneratedReportById,
+  getGeneratedReports,
+  saveGeneratedReportSnapshot,
+} from "../services/reportService";
+import {
   addDaysIso,
   getDayCodeFromIso,
   getTodayIsoInTimezone,
@@ -43,6 +49,7 @@ export function MedicationProvider({ children }) {
   const [doseLogs, setDoseLogs] = useState([]);
   const [preferences, setPreferences] = useState(DEFAULT_REMINDER_PREFERENCES);
   const [symptomReports, setSymptomReports] = useState([]);
+  const [generatedReports, setGeneratedReports] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -58,6 +65,7 @@ export function MedicationProvider({ children }) {
         setDoseLogs(data.doseLogs);
         setPreferences(data.preferences);
         setSymptomReports(getSymptoms());
+        setGeneratedReports(getGeneratedReports());
         setNotifications(data.notifications);
       } finally {
         if (active) setIsLoading(false);
@@ -285,6 +293,28 @@ export function MedicationProvider({ children }) {
     return updatedList;
   }, []);
 
+  const generateDoctorReport = useCallback(
+    (config) => {
+      const snapshot = buildReportSnapshot(config, {
+        medicines,
+        schedules,
+        doseLogs,
+        symptomReports,
+        preferences,
+      });
+      const saved = saveGeneratedReportSnapshot(snapshot);
+      setGeneratedReports(getGeneratedReports());
+      return saved;
+    },
+    [medicines, schedules, doseLogs, symptomReports, preferences]
+  );
+
+  const deleteDoctorReport = useCallback((id) => {
+    const next = deleteGeneratedReportById(id);
+    setGeneratedReports(next);
+    return next;
+  }, []);
+
   // Derived today's doses sorted chronologically
   const todayDoses = useMemo(() => {
     return doseLogs
@@ -387,6 +417,7 @@ export function MedicationProvider({ children }) {
     weeklyAdherence,
     preferences,
     symptomReports,
+    generatedReports,
     notifications,
     todayIso,
     isLoading,
@@ -417,6 +448,8 @@ export function MedicationProvider({ children }) {
     removeSymptomRecord,
     markSymptomOngoing,
     markSymptomResolved,
+    generateDoctorReport,
+    deleteDoctorReport,
   };
 
   return (

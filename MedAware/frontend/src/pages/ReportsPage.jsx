@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { DoctorReportConfigModal } from "../components/reports/DoctorReportConfigModal";
 import { MedicationAnalyticsCharts } from "../components/reports/MedicationAnalyticsCharts";
+import { ReportHistoryList } from "../components/reports/ReportHistoryList";
 import { SymptomAnalyticsPanel } from "../components/reports/SymptomAnalyticsPanel";
 import { Button, Card, CardSkeleton, EmptyState } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
@@ -53,9 +54,12 @@ export default function ReportsPage() {
     schedules,
     doseLogs,
     symptomReports,
+    generatedReports,
     preferences,
     todayIso,
     isLoading,
+    generateDoctorReport,
+    deleteDoctorReport,
   } = useMedication();
 
   const [activeTab, setActiveTab] = useState("overview");
@@ -64,7 +68,6 @@ export default function ReportsPage() {
   const [customTo, setCustomTo] = useState(() => todayIso);
   const [medicineFilter, setMedicineFilter] = useState("all");
   const [reportModalOpen, setReportModalOpen] = useState(false);
-  const [lastConfiguredReport, setLastConfiguredReport] = useState(null);
 
   const dateRange = useMemo(
     () =>
@@ -361,36 +364,34 @@ export default function ReportsPage() {
       )}
 
       {activeTab === "doctor" && (
-        <Card className="p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-base font-bold text-[#0F172A]">
-                Doctor Reports Builder
-              </h3>
-              <p className="text-sm text-[#64748B] mt-1">
-                Configure a structured medication and symptom summary for your next healthcare visit.
-              </p>
+        <div className="space-y-6">
+          <Card className="p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold text-[#0F172A]">
+                  Doctor Reports Builder
+                </h3>
+                <p className="text-sm text-[#64748B] mt-1">
+                  Configure a structured medication and symptom summary for your next healthcare visit.
+                </p>
+              </div>
+              <Button
+                variant="primary"
+                size="md"
+                leftIcon={<FileText className="h-4 w-4" />}
+                onClick={() => setReportModalOpen(true)}
+              >
+                Configure New Report
+              </Button>
             </div>
-            <Button
-              variant="primary"
-              size="md"
-              leftIcon={<FileText className="h-4 w-4" />}
-              onClick={() => setReportModalOpen(true)}
-            >
-              Configure New Report
-            </Button>
-          </div>
+          </Card>
 
-          {lastConfiguredReport && (
-            <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 text-xs text-[#0F172A]">
-              <p className="font-bold">{lastConfiguredReport.title}</p>
-              <p className="text-[#64748B] mt-1">
-                Period: {lastConfiguredReport.startDate} → {lastConfiguredReport.endDate} •{" "}
-                {lastConfiguredReport.selectedSections.length} section(s) selected
-              </p>
-            </div>
-          )}
-        </Card>
+          <ReportHistoryList
+            reports={generatedReports}
+            onDeleteReport={deleteDoctorReport}
+            onCreateNew={() => setReportModalOpen(true)}
+          />
+        </div>
       )}
 
       <DoctorReportConfigModal
@@ -406,19 +407,14 @@ export default function ReportsPage() {
             symptomReports,
             preferences,
           });
-          setLastConfiguredReport(cfg);
           navigate("/reports/preview", { state: { reportSnapshot: snapshot } });
         }}
         onGenerateReport={(cfg) => {
-          const snapshot = buildReportSnapshot(cfg, {
-            medicines,
-            schedules,
-            doseLogs,
-            symptomReports,
-            preferences,
+          const saved = generateDoctorReport(cfg);
+          setActiveTab("doctor");
+          navigate(`/reports/preview?reportId=${encodeURIComponent(saved.id)}`, {
+            state: { reportSnapshot: saved },
           });
-          setLastConfiguredReport(cfg);
-          navigate("/reports/preview", { state: { reportSnapshot: snapshot } });
         }}
       />
     </motion.div>
