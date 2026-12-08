@@ -283,8 +283,8 @@ export default function ScanMedicalBillPage() {
             <h2 className="text-2xl font-extrabold text-[#0F172A]">
               Scan Medical Bill or Prescription
             </h2>
-            <Badge variant="primary" dot>
-              Simulated OCR Demo
+            <Badge variant="warning" dot>
+              Demo Preview · Grok Vision OCR Coming Soon
             </Badge>
           </div>
           <p className="mt-1 text-sm text-[#64748B]">

@@ -1,10 +1,12 @@
 import React from "react";
 import {
+  Archive,
   CalendarClock,
   CalendarPlus,
   Edit3,
   Eye,
   Pill,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { Badge, Button, Card } from "../ui";
@@ -17,6 +19,12 @@ function formatAddedDate(dateValue) {
   return formatShortDate(parsed);
 }
 
+const STATUS_BADGE_MAP = {
+  active: { label: "Active", variant: "success" },
+  completed: { label: "Completed", variant: "info" },
+  archived: { label: "Archived", variant: "neutral" },
+};
+
 export function MedicineCard({
   medicine,
   viewMode = "grid",
@@ -24,10 +32,18 @@ export function MedicineCard({
   onEdit,
   onSchedule,
   onArchive,
+  onRestore,
+  onDelete,
 }) {
-  const isCompleted = medicine.status === "Completed";
-  const statusVariant = isCompleted ? "neutral" : "success";
-  const scheduleVariant = medicine.isScheduled ? "primary" : "warning";
+  const normalizedStatus = String(medicine.status || "active").toLowerCase();
+  const isArchived = normalizedStatus === "archived";
+  const statusBadge = STATUS_BADGE_MAP[normalizedStatus] || {
+    label: medicine.statusLabel || "Active",
+    variant: "success",
+  };
+  const sourceLabel =
+    medicine.sourceLabel ||
+    (medicine.source === "ocr_confirmed" ? "OCR Confirmed" : "Manual Entry");
 
   if (viewMode === "list") {
     return (
@@ -53,12 +69,10 @@ export function MedicineCard({
               <span className="rounded-md bg-slate-50 border border-slate-200/80 px-2 py-0.5 text-xs font-medium text-[#64748B]">
                 {medicine.form || "Tablet"}
               </span>
-              <Badge variant={statusVariant} dot>
-                {medicine.status}
+              <Badge variant={statusBadge.variant} dot>
+                {statusBadge.label}
               </Badge>
-              <Badge variant={scheduleVariant}>
-                {medicine.isScheduled ? "Scheduled" : "Not Scheduled"}
-              </Badge>
+              <Badge variant="primary">{sourceLabel}</Badge>
             </div>
 
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
@@ -80,32 +94,58 @@ export function MedicineCard({
           >
             View Details
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<Edit3 className="h-3.5 w-3.5" />}
-            onClick={() => onEdit(medicine)}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="subtle"
-            size="sm"
-            leftIcon={<CalendarClock className="h-3.5 w-3.5" />}
-            onClick={() => onSchedule(medicine)}
-          >
-            Schedule Medicine
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`Archive or remove ${medicine.name}`}
-            className="text-[#EF4444] hover:bg-red-50 hover:text-[#EF4444]"
-            leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-            onClick={() => onArchive(medicine)}
-          >
-            Remove
-          </Button>
+          {!isArchived && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Edit3 className="h-3.5 w-3.5" />}
+                onClick={() => onEdit(medicine)}
+              >
+                Edit
+              </Button>
+              {onSchedule && (
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  leftIcon={<CalendarClock className="h-3.5 w-3.5" />}
+                  onClick={() => onSchedule(medicine)}
+                >
+                  Schedule
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                leftIcon={<Archive className="h-3.5 w-3.5" />}
+                onClick={() => onArchive(medicine)}
+              >
+                Archive
+              </Button>
+            </>
+          )}
+          {isArchived && onRestore && (
+            <Button
+              variant="subtle"
+              size="sm"
+              leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+              onClick={() => onRestore(medicine)}
+            >
+              Restore
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Delete ${medicine.name}`}
+              className="text-[#EF4444] hover:bg-red-50 hover:text-[#EF4444]"
+              leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+              onClick={() => onDelete(medicine)}
+            >
+              Delete
+            </Button>
+          )}
         </div>
       </Card>
     );
@@ -129,8 +169,8 @@ export function MedicineCard({
             </div>
           </div>
 
-          <Badge variant={statusVariant} dot>
-            {medicine.status}
+          <Badge variant={statusBadge.variant} dot>
+            {statusBadge.label}
           </Badge>
         </div>
 
@@ -141,9 +181,7 @@ export function MedicineCard({
           <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#64748B]">
             {medicine.form || "Tablet"}
           </span>
-          <Badge variant={scheduleVariant}>
-            {medicine.isScheduled ? "Scheduled" : "Not Scheduled"}
-          </Badge>
+          <Badge variant="primary">{sourceLabel}</Badge>
         </div>
 
         <div className="mt-4 space-y-1.5 text-xs text-[#64748B]">
@@ -169,34 +207,59 @@ export function MedicineCard({
           >
             View Details
           </Button>
-          <Button
-            variant="subtle"
-            size="sm"
-            leftIcon={<CalendarClock className="h-3.5 w-3.5" />}
-            onClick={() => onSchedule(medicine)}
-          >
-            Schedule Medicine
-          </Button>
+          {isArchived && onRestore ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+              onClick={() => onRestore(medicine)}
+            >
+              Restore
+            </Button>
+          ) : (
+            <Button
+              variant="subtle"
+              size="sm"
+              leftIcon={<Edit3 className="h-3.5 w-3.5" />}
+              onClick={() => onEdit(medicine)}
+            >
+              Edit
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<Edit3 className="h-3.5 w-3.5" />}
-            onClick={() => onEdit(medicine)}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-[#EF4444] hover:bg-red-50 hover:text-[#EF4444]"
-            leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-            onClick={() => onArchive(medicine)}
-          >
-            Archive / Remove
-          </Button>
+          {!isArchived ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<Archive className="h-3.5 w-3.5" />}
+              onClick={() => onArchive(medicine)}
+            >
+              Archive
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<CalendarClock className="h-3.5 w-3.5" />}
+              disabled
+            >
+              Archived
+            </Button>
+          )}
+
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-[#EF4444] hover:bg-red-50 hover:text-[#EF4444]"
+              leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+              onClick={() => onDelete(medicine)}
+            >
+              Delete
+            </Button>
+          )}
         </div>
       </div>
     </Card>

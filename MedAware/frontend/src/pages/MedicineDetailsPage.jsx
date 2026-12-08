@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import {
   Activity,
+  AlertCircle,
+  Archive,
   ArrowLeft,
   Calendar,
   CalendarClock,
@@ -11,6 +13,8 @@ import {
   FileText,
   History,
   Pill,
+  RefreshCw,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Stethoscope,
@@ -31,7 +35,13 @@ import {
 } from "../components/ui";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { getMedicineById } from "../services/medicationService";
+import {
+  archiveMedicine,
+  deleteMedicine,
+  getMedicineById,
+  restoreMedicine,
+  updateMedicine,
+} from "../services/medicineService";
 import { formatShortDate } from "../utils/dateUtils";
 
 function formatDateLabel(value) {
@@ -41,60 +51,117 @@ function formatDateLabel(value) {
   return formatShortDate(parsed);
 }
 
+const STATUS_BADGE = {
+  active: { label: "Active", variant: "success" },
+  completed: { label: "Completed", variant: "info" },
+  archived: { label: "Archived", variant: "neutral" },
+};
+
 export default function MedicineDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const {
-    getMedicineFromState,
-    updateMedicine,
-    archiveMedicine,
-    isLoading: contextLoading,
-  } = useMedication();
+  const { refreshMedicineSummary } = useMedication();
 
-  const stateMedicine = getMedicineFromState(id);
-  const [fetchedMedicine, setFetchedMedicine] = useState(null);
-  const [fetching, setFetching] = useState(false);
+  const [medicine, setMedicine] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [editOpen, setEditOpen] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [isRemoving, setIsRemoving] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null); // 'archive' | 'restore' | 'delete'
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const loadDetail = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError("");
+    try {
+      const data = await getMedicineById(id);
+      setMedicine(data);
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 400) {
+        setMedicine(null);
+      } else {
+        setLoadError(
+          err?.message || "Unable to load medicine details from the API."
+        );
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
-    if (stateMedicine || contextLoading) return;
-    let active = true;
-    async function loadOne() {
-      setFetching(true);
-      try {
-        const result = await getMedicineById(id);
-        if (active) setFetchedMedicine(result);
-      } finally {
-        if (active) setFetching(false);
-      }
-    }
-    loadOne();
-    return () => {
-      active = false;
-    };
-  }, [id, stateMedicine, contextLoading]);
+    loadDetail();
+  }, [loadDetail]);
 
-  const medicine = stateMedicine || fetchedMedicine;
   usePageTitle(medicine ? medicine.name : "Medicine Details");
 
-  const handleConfirmRemove = async () => {
-    if (!medicine) return;
-    setIsRemoving(true);
+  const handleSaveEdit = async (payload) => {
+    const updated = await updateMedicine(medicine.id, payload);
+    setMedicine(updated);
+    refreshMedicineSummary?.();
+    return { medicine: updated };
+  };
+
+  const handleConfirmLifecycleAction = async () => {
+    if (!medicine || !confirmAction || isProcessing) return;
+    setIsProcessing(true);
     try {
-      await archiveMedicine(medicine.id);
-      toast.success(`${medicine.name} removed from My Medicines.`);
-      navigate("/medicines", { replace: true });
-    } catch {
-      toast.error("Unable to remove medicine.");
+      if (confirmAction === "archive") {
+        const archived = await archiveMedicine(medicine.id);
+        setMedicine(archived);
+        toast.success(`${medicine.name} archived.`);
+      } else if (confirmAction === "restore") {
+        const restored = await restoreMedicine(medicine.id);
+        setMedicine(restored);
+        toast.success(`${medicine.name} restored to active.`);
+      } else if (confirmAction === "delete") {
+        await deleteMedicine(medicine.id);
+        toast.success(`${medicine.name} permanently deleted.`);
+        refreshMedicineSummary?.();
+        navigate("/medicines", { replace: true });
+        return;
+      }
+      refreshMedicineSummary?.();
+      setConfirmAction(null);
+    } catch (err) {
+      toast.error(err?.message || "Unable to update medicine.");
     } finally {
-      setIsRemoving(false);
+      setIsProcessing(false);
     }
   };
 
-  if (contextLoading || fetching) {
+  if (isLoading) {
     return <PageLoader message="Loading medicine details..." />;
+  }
+
+  if (loadError) {
+    return (
+      <Card className="p-8 space-y-4">
+        <div className="flex items-start gap-3 text-[#EF4444]">
+          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+          <div>
+            <h2 className="text-base font-bold text-[#0F172A]">
+              Unable to load medicine details
+            </h2>
+            <p className="text-sm text-[#64748B] mt-1">{loadError}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+            onClick={loadDetail}
+          >
+            Retry
+          </Button>
+          <Link to="/medicines">
+            <Button variant="outline" size="sm">
+              Back to My Medicines
+            </Button>
+          </Link>
+        </div>
+      </Card>
+    );
   }
 
   if (!medicine) {
@@ -103,7 +170,7 @@ export default function MedicineDetailsPage() {
         <EmptyState
           icon={Pill}
           title="Medicine not found"
-          description="This medication record may have been archived or the link is no longer valid."
+          description="This medication record does not exist or belongs to another account."
           action={
             <Link to="/medicines">
               <Button variant="primary">Return to My Medicines</Button>
@@ -114,7 +181,9 @@ export default function MedicineDetailsPage() {
     );
   }
 
-  const isCompleted = medicine.status === "Completed";
+  const normalizedStatus = String(medicine.status || "active").toLowerCase();
+  const isArchived = normalizedStatus === "archived";
+  const badgeCfg = STATUS_BADGE[normalizedStatus] || STATUS_BADGE.active;
 
   return (
     <motion.div
@@ -134,34 +203,56 @@ export default function MedicineDetailsPage() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<Edit3 className="h-4 w-4" />}
-            onClick={() => setEditOpen(true)}
-          >
-            Edit Medicine
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon={<CalendarClock className="h-4 w-4" />}
-            onClick={() =>
-              navigate(`/schedule?medicineIds=${encodeURIComponent(medicine.id)}`, {
-                state: { medicineIds: [medicine.id] },
-              })
-            }
-          >
-            Schedule Medicine
-          </Button>
+          {!isArchived && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Edit3 className="h-4 w-4" />}
+                onClick={() => setEditOpen(true)}
+              >
+                Edit Medicine
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<CalendarClock className="h-4 w-4" />}
+                onClick={() =>
+                  navigate(`/schedule?medicineIds=${encodeURIComponent(medicine.id)}`, {
+                    state: { medicineIds: [medicine.id] },
+                  })
+                }
+              >
+                Schedule Medicine
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Archive className="h-4 w-4" />}
+                onClick={() => setConfirmAction("archive")}
+              >
+                Archive
+              </Button>
+            </>
+          )}
+          {isArchived && (
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<RotateCcw className="h-4 w-4" />}
+              onClick={() => setConfirmAction("restore")}
+            >
+              Restore Medicine
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
             className="text-[#EF4444] hover:bg-red-50 hover:text-[#EF4444]"
             leftIcon={<Trash2 className="h-4 w-4" />}
-            onClick={() => setConfirmOpen(true)}
+            onClick={() => setConfirmAction("delete")}
           >
-            Remove
+            Delete
           </Button>
         </div>
       </div>
@@ -178,11 +269,11 @@ export default function MedicineDetailsPage() {
                 <h2 className="text-2xl font-extrabold text-[#0F172A]">
                   {medicine.name}
                 </h2>
-                <Badge variant={isCompleted ? "neutral" : "success"} dot>
-                  {medicine.status}
+                <Badge variant={badgeCfg.variant} dot>
+                  {badgeCfg.label}
                 </Badge>
-                <Badge variant={medicine.isScheduled ? "primary" : "warning"}>
-                  {medicine.isScheduled ? "Scheduled" : "Not Scheduled"}
+                <Badge variant="primary">
+                  {medicine.sourceLabel || "Manual Entry"}
                 </Badge>
               </div>
               <p className="mt-1 text-sm text-[#64748B]">
@@ -197,9 +288,6 @@ export default function MedicineDetailsPage() {
                 </span>
                 <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-[#64748B]">
                   Form: {medicine.form || "Tablet"}
-                </span>
-                <span className="rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 font-medium text-[#0F766E]">
-                  Source: {medicine.source || "Manual Entry"}
                 </span>
               </div>
             </div>
@@ -262,7 +350,7 @@ export default function MedicineDetailsPage() {
           <div>
             <CardTitle>Prescribed Instructions</CardTitle>
             <CardDescription>
-              Recorded dosage notes and instructions provided by you or extracted from your bill.
+              Recorded dosage notes and instructions stored in your Supabase profile.
             </CardDescription>
           </div>
         </CardHeader>
@@ -307,19 +395,19 @@ export default function MedicineDetailsPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle>Medication Adherence History</CardTitle>
-                  <Badge variant="warning">Not Implemented Yet</Badge>
+                  <Badge variant="warning">Future Backend Phase</Badge>
                 </div>
                 <CardDescription>
-                  Planned for Phase 3 &amp; 4 with Flask + Supabase persistence.
+                  Scheduled dose persistence will be connected in Phase 10.
                 </CardDescription>
               </div>
             </div>
           </CardHeader>
           <CardContent>
             <div className="rounded-xl border border-dashed border-slate-200 bg-[#F8FAFC] p-5 text-sm text-[#64748B]">
-              Dose-by-dose adherence logs, taken timestamps, and streak trends specific to{" "}
+              Dose-by-dose adherence logs specific to{" "}
               <span className="font-semibold text-[#0F172A]">{medicine.name}</span>{" "}
-              will appear here once scheduling and history tracking are connected.
+              will appear here once scheduling APIs are connected.
             </div>
           </CardContent>
         </Card>
@@ -333,17 +421,17 @@ export default function MedicineDetailsPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle>Possible Side-Effect Associations</CardTitle>
-                  <Badge variant="warning">Not Implemented Yet</Badge>
+                  <Badge variant="warning">Future Backend Phase</Badge>
                 </div>
                 <CardDescription>
-                  Planned for Phase 3 AI symptom &amp; medication correlation.
+                  SIDER &amp; xAI Grok symptom correlation will be connected in a future phase.
                 </CardDescription>
               </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="rounded-xl border border-dashed border-slate-200 bg-[#F8FAFC] p-5 text-sm text-[#64748B]">
-              Logged symptoms that overlap with{" "}
+              Logged symptoms overlapping with{" "}
               <span className="font-semibold text-[#0F172A]">{medicine.name}</span>{" "}
               will be summarized here as informational observations for clinician review.
             </div>
@@ -362,18 +450,36 @@ export default function MedicineDetailsPage() {
         isOpen={editOpen}
         onClose={() => setEditOpen(false)}
         initialMedicine={medicine}
-        onSave={(payload) => updateMedicine(medicine.id, payload)}
+        onSave={handleSaveEdit}
       />
 
-      {/* Confirm Archive/Remove */}
+      {/* Confirm Archive / Restore / Delete */}
       <ConfirmDialog
-        isOpen={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={handleConfirmRemove}
-        isLoading={isRemoving}
-        title="Remove medicine?"
-        description={`Are you sure you want to remove "${medicine.name}" from your medicine collection?`}
-        confirmLabel="Remove Medicine"
+        isOpen={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={handleConfirmLifecycleAction}
+        isLoading={isProcessing}
+        title={
+          confirmAction === "archive"
+            ? "Archive medicine?"
+            : confirmAction === "restore"
+              ? "Restore medicine?"
+              : "Permanently delete medicine?"
+        }
+        description={
+          confirmAction === "archive"
+            ? `Archive "${medicine.name}"? Historical records remain preserved.`
+            : confirmAction === "restore"
+              ? `Restore "${medicine.name}" to active status?`
+              : `Permanently delete "${medicine.name}"? This is only permitted when no historical records reference it.`
+        }
+        confirmLabel={
+          confirmAction === "archive"
+            ? "Archive Medicine"
+            : confirmAction === "restore"
+              ? "Restore Medicine"
+              : "Delete Permanently"
+        }
       />
     </motion.div>
   );

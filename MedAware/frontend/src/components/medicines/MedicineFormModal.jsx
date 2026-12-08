@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { CalendarClock, ShieldCheck } from "lucide-react";
+import { AlertCircle, CalendarClock, ShieldCheck } from "lucide-react";
 import { MEDICINE_FORMS } from "../../data/mockData";
 import { Button, Input, Modal } from "../ui";
 
@@ -15,13 +15,28 @@ const EMPTY_FORM = {
   startDate: "",
   endDate: "",
   instructions: "",
-  status: "Active",
+  status: "active",
+};
+
+const API_FIELD_TO_FORM_KEY = {
+  medicine_name: "name",
+  generic_name: "genericName",
+  strength: "strength",
+  medicine_form: "form",
+  prescribed_dosage: "prescribedDosage",
+  prescribed_by: "prescribedBy",
+  purpose: "purpose",
+  start_date: "startDate",
+  end_date: "endDate",
+  instructions: "instructions",
+  status: "status",
 };
 
 function buildInitialState(initialMedicine) {
   if (!initialMedicine) return { ...EMPTY_FORM };
+  const rawStatus = String(initialMedicine.status || "active").toLowerCase();
   return {
-    name: initialMedicine.name || "",
+    name: initialMedicine.name || initialMedicine.medicine_name || "",
     genericName: initialMedicine.genericName || "",
     strength: initialMedicine.strength || "",
     form: initialMedicine.form || "Tablet",
@@ -31,7 +46,7 @@ function buildInitialState(initialMedicine) {
     startDate: initialMedicine.startDate || "",
     endDate: initialMedicine.endDate || "",
     instructions: initialMedicine.instructions || "",
-    status: initialMedicine.status || "Active",
+    status: rawStatus === "completed" ? "completed" : "active",
   };
 }
 
@@ -44,12 +59,16 @@ function MedicineFormBody({
   const isEdit = Boolean(initialMedicine);
   const [form, setForm] = useState(() => buildInitialState(initialMedicine));
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
   const [submittingMode, setSubmittingMode] = useState(null);
 
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
+    if (submitError) {
+      setSubmitError("");
     }
   };
 
@@ -58,11 +77,7 @@ function MedicineFormBody({
     if (!form.name.trim()) {
       nextErrors.name = "Medicine name is required.";
     }
-    if (
-      form.startDate &&
-      form.endDate &&
-      form.endDate < form.startDate
-    ) {
+    if (form.startDate && form.endDate && form.endDate < form.startDate) {
       nextErrors.endDate = "End date cannot be earlier than start date.";
     }
     setErrors(nextErrors);
@@ -70,23 +85,49 @@ function MedicineFormBody({
   };
 
   const handleAction = async (scheduleAfter = false) => {
+    if (submittingMode) return;
     if (!validate()) return;
+
     setSubmittingMode(scheduleAfter ? "schedule" : "save");
+    setSubmitError("");
     try {
-      const saved = await onSave(form);
+      const result = await onSave(form);
+      const savedMedicine = result?.medicine || result;
+      const duplicateWarning = result?.duplicateWarning || null;
+
+      if (duplicateWarning?.message) {
+        toast(duplicateWarning.message, { icon: "⚠️", duration: 4800 });
+      }
+
       if (isEdit) {
-        toast.success(`${saved.name} updated.`);
+        toast.success(`${savedMedicine.name} updated.`);
         onClose();
       } else if (scheduleAfter && onSaveAndSchedule) {
-        toast.success(`${saved.name} saved. Continue to confirm schedule.`);
+        toast.success(
+          `${savedMedicine.name} saved. Continue to confirm schedule.`
+        );
         onClose();
-        onSaveAndSchedule(saved);
+        onSaveAndSchedule(savedMedicine);
       } else {
-        toast.success(`${saved.name} added to My Medicines.`);
+        toast.success(`${savedMedicine.name} added to My Medicines.`);
         onClose();
       }
-    } catch {
-      toast.error("Could not save medicine. Please try again.");
+    } catch (err) {
+      const details = Array.isArray(err?.details) ? err.details : [];
+      if (details.length > 0) {
+        const mapped = {};
+        details.forEach((d) => {
+          const formKey = API_FIELD_TO_FORM_KEY[d?.field] || d?.field;
+          if (formKey && d?.message) {
+            mapped[formKey] = d.message;
+          }
+        });
+        setErrors((prev) => ({ ...prev, ...mapped }));
+      }
+      const message =
+        err?.message || "Could not save medicine. Please try again.";
+      setSubmitError(message);
+      toast.error(message);
     } finally {
       setSubmittingMode(null);
     }
@@ -96,10 +137,14 @@ function MedicineFormBody({
     <Modal
       isOpen
       onClose={onClose}
-      title={isEdit ? `Edit ${initialMedicine.name}` : "Add Medicine Manually"}
+      title={
+        isEdit
+          ? `Edit ${initialMedicine.name || initialMedicine.medicine_name}`
+          : "Add Medicine Manually"
+      }
       description={
         isEdit
-          ? "Update medication details below. Changes apply immediately to your collection."
+          ? "Update medication details below. Clear optional fields by leaving them blank."
           : "Enter your medicine details. Only the medicine name is required."
       }
       maxWidth="max-w-2xl"
@@ -116,7 +161,7 @@ function MedicineFormBody({
             type="button"
             variant={isEdit ? "primary" : "outline"}
             isLoading={submittingMode === "save"}
-            disabled={submittingMode === "schedule"}
+            disabled={Boolean(submittingMode)}
             onClick={() => handleAction(false)}
           >
             {isEdit ? "Save Changes" : "Save Medicine"}
@@ -126,7 +171,7 @@ function MedicineFormBody({
               type="button"
               variant="primary"
               isLoading={submittingMode === "schedule"}
-              disabled={submittingMode === "save"}
+              disabled={Boolean(submittingMode)}
               leftIcon={<CalendarClock className="h-4 w-4" />}
               onClick={() => handleAction(true)}
             >
@@ -144,6 +189,13 @@ function MedicineFormBody({
         noValidate
         className="space-y-4"
       >
+        {submitError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#EF4444]">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{submitError}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
             label="Medicine name"
@@ -158,6 +210,7 @@ function MedicineFormBody({
             placeholder="e.g., Metformin hydrochloride"
             value={form.genericName}
             onChange={(e) => updateField("genericName", e.target.value)}
+            error={errors.genericName}
           />
         </div>
 
@@ -167,6 +220,7 @@ function MedicineFormBody({
             placeholder="e.g., 500 mg"
             value={form.strength}
             onChange={(e) => updateField("strength", e.target.value)}
+            error={errors.strength}
           />
 
           <div>
@@ -188,6 +242,11 @@ function MedicineFormBody({
                 </option>
               ))}
             </select>
+            {errors.form && (
+              <p className="mt-1 text-xs font-medium text-[#EF4444]">
+                {errors.form}
+              </p>
+            )}
           </div>
         </div>
 
@@ -197,12 +256,14 @@ function MedicineFormBody({
             placeholder="e.g., 1 tablet as prescribed"
             value={form.prescribedDosage}
             onChange={(e) => updateField("prescribedDosage", e.target.value)}
+            error={errors.prescribedDosage}
           />
           <Input
             label="Prescribed by (optional)"
             placeholder="e.g., Dr. Elena Vance"
             value={form.prescribedBy}
             onChange={(e) => updateField("prescribedBy", e.target.value)}
+            error={errors.prescribedBy}
           />
         </div>
 
@@ -213,6 +274,7 @@ function MedicineFormBody({
               placeholder="e.g., Blood pressure"
               value={form.purpose}
               onChange={(e) => updateField("purpose", e.target.value)}
+              error={errors.purpose}
             />
           </div>
           <Input
@@ -220,6 +282,7 @@ function MedicineFormBody({
             type="date"
             value={form.startDate}
             onChange={(e) => updateField("startDate", e.target.value)}
+            error={errors.startDate}
           />
           <Input
             label="End date (optional)"
@@ -230,7 +293,7 @@ function MedicineFormBody({
           />
         </div>
 
-        {isEdit && (
+        {isEdit && initialMedicine?.status !== "archived" && (
           <div>
             <label
               htmlFor="medicine-status-select"
@@ -244,8 +307,8 @@ function MedicineFormBody({
               onChange={(e) => updateField("status", e.target.value)}
               className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-[#0F172A] focus:outline-none focus:border-[#0D9488] focus:ring-2 focus:ring-teal-100"
             >
-              <option value="Active">Active</option>
-              <option value="Completed">Completed</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
             </select>
           </div>
         )}
@@ -270,7 +333,7 @@ function MedicineFormBody({
         <div className="rounded-xl border border-teal-100 bg-teal-50/60 p-3 flex items-start gap-2.5">
           <ShieldCheck className="h-4 w-4 text-[#0D9488] shrink-0 mt-0.5" />
           <p className="text-xs leading-relaxed text-[#0F766E]">
-            Saving a medicine records it in your collection without creating automatic reminders. Always confirm scheduling details against your prescription.
+            Saving a medicine persists it to your private Supabase record without creating automatic reminders.
           </p>
         </div>
       </form>
