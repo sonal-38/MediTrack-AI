@@ -5,8 +5,11 @@ from typing import Optional
 from flask import Flask
 
 from app.config import get_config
-from app.extensions import cors
-from app.middleware import register_error_handlers
+from app.middleware import (
+    configure_cors,
+    register_error_handlers,
+    register_security_headers,
+)
 from app.routes import register_blueprints
 from app.swagger import init_swagger
 from app.utils import configure_logging
@@ -22,11 +25,9 @@ def create_app(config_name: Optional[str] = None) -> Flask:
     # Configure logging first so subsequent initialization steps log cleanly.
     configure_logging(app)
 
-    # Initialize Flask extensions without circular dependencies.
-    cors.init_app(
-        app,
-        resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}},
-    )
+    # Configure strict CORS and security response headers.
+    configure_cors(app)
+    register_security_headers(app)
 
     # Configure Swagger documentation, routes, and centralized error handlers.
     init_swagger(app)
