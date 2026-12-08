@@ -16,12 +16,12 @@ import {
 import { Badge, Button, Card, CardSkeleton, EmptyState } from "../components/ui";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { cn } from "../utils/cn";
 import {
-  addDaysIso,
-  getCurrentMinutesInTimezone,
-  time24ToMinutes,
-} from "../utils/dateUtils";
+  getAdherenceSummary,
+  getDateRangeBounds,
+} from "../services/analyticsService";
+import { cn } from "../utils/cn";
+import { addDaysIso } from "../utils/dateUtils";
 
 const DATE_PRESETS = [
   { id: "this_week", label: "This Week" },
@@ -37,31 +37,6 @@ const TABS = [
   { id: "symptom", label: "Symptom Analytics", icon: Activity },
   { id: "doctor", label: "Doctor Reports", icon: FileText },
 ];
-
-function computePresetBounds(preset, todayIso) {
-  const [y, m] = todayIso.split("-").map(Number);
-
-  if (preset === "this_week") {
-    return { fromDate: addDaysIso(todayIso, -6), toDate: todayIso };
-  }
-  if (preset === "this_month") {
-    const startOfMonth = `${String(y)}-${String(m).padStart(2, "0")}-01`;
-    return { fromDate: startOfMonth, toDate: todayIso };
-  }
-  if (preset === "last_month") {
-    const firstPrev = new Date(y, m - 2, 1);
-    const lastPrev = new Date(y, m - 1, 0);
-    const fmt = (dt) =>
-      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(
-        dt.getDate()
-      ).padStart(2, "0")}`;
-    return { fromDate: fmt(firstPrev), toDate: fmt(lastPrev) };
-  }
-  if (preset === "last_3_months") {
-    return { fromDate: addDaysIso(todayIso, -89), toDate: todayIso };
-  }
-  return { fromDate: addDaysIso(todayIso, -29), toDate: todayIso };
-}
 
 export default function ReportsPage() {
   usePageTitle("Health Reports & Analytics");
@@ -80,81 +55,35 @@ export default function ReportsPage() {
   const [customTo, setCustomTo] = useState(() => todayIso);
   const [medicineFilter, setMedicineFilter] = useState("all");
 
-  const dateRange = useMemo(() => {
-    if (datePreset === "custom") {
-      return { fromDate: customFrom, toDate: customTo };
-    }
-    return computePresetBounds(datePreset, todayIso);
-  }, [datePreset, customFrom, customTo, todayIso]);
-
-  const nowMinutes = getCurrentMinutesInTimezone(
-    preferences?.timezone || "Asia/Kolkata"
+  const dateRange = useMemo(
+    () =>
+      getDateRangeBounds(datePreset, todayIso, {
+        fromDate: customFrom,
+        toDate: customTo,
+      }),
+    [datePreset, customFrom, customTo, todayIso]
   );
 
-  // Preliminary summary computation (upgraded to analyticsService in Step 5.2)
-  const summary = useMemo(() => {
-    const eligibleDoses = doseLogs.filter((d) => {
-      const status = d.effectiveStatus || d.status;
-      if (status === "cancelled") return false;
-      if (d.scheduledDate > todayIso) return false;
-      if (
-        d.scheduledDate === todayIso &&
-        (status === "upcoming" || status === "pending") &&
-        time24ToMinutes(d.scheduledTime24) <= nowMinutes
-      ) {
-        if (status === "pending") return false;
-      }
-      if (d.scheduledDate === todayIso && status === "upcoming") return false;
-      if (dateRange.fromDate && d.scheduledDate < dateRange.fromDate) return false;
-      if (dateRange.toDate && d.scheduledDate > dateRange.toDate) return false;
-      if (medicineFilter !== "all" && d.medicineId !== medicineFilter) return false;
-      return true;
-    });
+  const analyticsOptions = useMemo(
+    () => ({
+      doseLogs,
+      symptomReports,
+      medicineId: medicineFilter,
+      timezone: preferences?.timezone || "Asia/Kolkata",
+      gracePeriodMinutes: preferences?.gracePeriodMinutes ?? 60,
+    }),
+    [doseLogs, symptomReports, medicineFilter, preferences]
+  );
 
-    const totalScheduled = eligibleDoses.length;
-    const taken = eligibleDoses.filter((d) => d.effectiveStatus === "taken").length;
-    const missed = eligibleDoses.filter((d) => d.effectiveStatus === "missed").length;
-    const skipped = eligibleDoses.filter((d) => d.effectiveStatus === "skipped").length;
-    const adherencePercentage =
-      totalScheduled > 0 ? Math.round((taken / totalScheduled) * 100) : null;
-
-    const filteredSymptoms = symptomReports.filter((s) => {
-      if (dateRange.fromDate && s.reportedDate < dateRange.fromDate) return false;
-      if (dateRange.toDate && s.reportedDate > dateRange.toDate) return false;
-      if (
-        medicineFilter !== "all" &&
-        !(s.associatedMedicineIds || []).includes(medicineFilter)
-      ) {
-        return false;
-      }
-      return true;
-    });
-
-    const confirmedSymptoms = filteredSymptoms.filter(
-      (s) => s.confirmationStatus === "confirmed"
-    ).length;
-    const ongoingSymptoms = filteredSymptoms.filter(
-      (s) => s.resolutionStatus === "ongoing"
-    ).length;
-
-    return {
-      adherencePercentage,
-      totalScheduled,
-      taken,
-      missed,
-      skipped,
-      confirmedSymptoms,
-      ongoingSymptoms,
-    };
-  }, [doseLogs, symptomReports, dateRange, medicineFilter, todayIso, nowMinutes]);
+  const summary = useMemo(
+    () => getAdherenceSummary(dateRange, analyticsOptions),
+    [dateRange, analyticsOptions]
+  );
 
   const summaryCards = [
     {
       label: "Medication adherence",
-      value:
-        summary.adherencePercentage !== null
-          ? `${summary.adherencePercentage}%`
-          : "Unavailable",
+      value: summary.adherenceLabel,
       icon: TrendingUp,
       iconClass: "bg-teal-50 text-[#0D9488]",
     },
@@ -184,13 +113,13 @@ export default function ReportsPage() {
     },
     {
       label: "Confirmed symptom episodes",
-      value: summary.confirmedSymptoms,
+      value: summary.confirmedSymptomsCount,
       icon: Activity,
       iconClass: "bg-amber-50 text-[#F59E0B]",
     },
     {
       label: "Ongoing symptoms",
-      value: summary.ongoingSymptoms,
+      value: summary.ongoingSymptomsCount,
       icon: Clock,
       iconClass: "bg-teal-50 text-[#0D9488]",
     },
