@@ -6,6 +6,7 @@ import { ProtectedRoute } from "./components/layout/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import { MedicationProvider } from "./context/MedicationContext";
 import AssistantPage from "./pages/AssistantPage";
+import ConsultationsPage from "./pages/ConsultationsPage";
 import DashboardPage from "./pages/DashboardPage";
 import DoctorProfilePage from "./pages/DoctorProfilePage";
 import DoctorsPage from "./pages/DoctorsPage";
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="/reports/preview" element={<ReportPreviewPage />} />
               <Route path="/doctors" element={<DoctorsPage />} />
               <Route path="/doctors/:id" element={<DoctorProfilePage />} />
+              <Route path="/consultations" element={<ConsultationsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
 

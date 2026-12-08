@@ -50,6 +50,7 @@ const ROUTE_TITLES = {
   "/reports": "Reports & Analytics",
   "/reports/preview": "Doctor Report Preview",
   "/doctors": "Consult Doctor",
+  "/consultations": "Consultations",
   "/settings": "Settings",
 };
 
