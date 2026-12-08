@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -13,9 +14,11 @@ import {
   SkipForward,
   TrendingUp,
 } from "lucide-react";
+import { DoctorReportConfigModal } from "../components/reports/DoctorReportConfigModal";
 import { MedicationAnalyticsCharts } from "../components/reports/MedicationAnalyticsCharts";
 import { SymptomAnalyticsPanel } from "../components/reports/SymptomAnalyticsPanel";
-import { Badge, Button, Card, CardSkeleton, EmptyState } from "../components/ui";
+import { Button, Card, CardSkeleton, EmptyState } from "../components/ui";
+import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
 import {
@@ -42,6 +45,7 @@ const TABS = [
 
 export default function ReportsPage() {
   usePageTitle("Health Reports & Analytics");
+  const { user } = useAuth();
   const {
     medicines,
     doseLogs,
@@ -56,6 +60,8 @@ export default function ReportsPage() {
   const [customFrom, setCustomFrom] = useState(() => addDaysIso(todayIso, -29));
   const [customTo, setCustomTo] = useState(() => todayIso);
   const [medicineFilter, setMedicineFilter] = useState("all");
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [lastConfiguredReport, setLastConfiguredReport] = useState(null);
 
   const dateRange = useMemo(
     () =>
@@ -163,7 +169,7 @@ export default function ReportsPage() {
           variant="primary"
           size="md"
           leftIcon={<FileText className="h-4 w-4" />}
-          onClick={() => setActiveTab("doctor")}
+          onClick={() => setReportModalOpen(true)}
         >
           Generate Doctor Report
         </Button>
@@ -352,20 +358,53 @@ export default function ReportsPage() {
       )}
 
       {activeTab === "doctor" && (
-        <Card className="p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h3 className="text-base font-bold text-[#0F172A]">
-              Doctor Reports
-            </h3>
-            <Badge variant="primary">
-              {dateRange.fromDate} → {dateRange.toDate}
-            </Badge>
+        <Card className="p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-bold text-[#0F172A]">
+                Doctor Reports Builder
+              </h3>
+              <p className="text-sm text-[#64748B] mt-1">
+                Configure a structured medication and symptom summary for your next healthcare visit.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="md"
+              leftIcon={<FileText className="h-4 w-4" />}
+              onClick={() => setReportModalOpen(true)}
+            >
+              Configure New Report
+            </Button>
           </div>
-          <p className="text-sm text-[#64748B]">
-            Customizable doctor report builder and report history will appear here in the next step.
-          </p>
+
+          {lastConfiguredReport && (
+            <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 text-xs text-[#0F172A]">
+              <p className="font-bold">{lastConfiguredReport.title}</p>
+              <p className="text-[#64748B] mt-1">
+                Period: {lastConfiguredReport.startDate} → {lastConfiguredReport.endDate} •{" "}
+                {lastConfiguredReport.selectedSections.length} section(s) selected
+              </p>
+            </div>
+          )}
         </Card>
       )}
+
+      <DoctorReportConfigModal
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        initialDateRange={dateRange}
+        defaultPatientName={user?.fullName || "Alex Morgan"}
+        onPreviewReport={(cfg) => {
+          setLastConfiguredReport(cfg);
+          setActiveTab("doctor");
+          toast.success("Report configuration prepared for preview.");
+        }}
+        onGenerateReport={(cfg) => {
+          setLastConfiguredReport(cfg);
+          setActiveTab("doctor");
+        }}
+      />
     </motion.div>
   );
 }
