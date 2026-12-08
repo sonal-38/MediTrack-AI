@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
@@ -69,28 +69,39 @@ export default function MedicineDetailsPage() {
   const [confirmAction, setConfirmAction] = useState(null); // 'archive' | 'restore' | 'delete'
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const loadDetail = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError("");
-    try {
-      const data = await getMedicineById(id);
-      setMedicine(data);
-    } catch (err) {
-      if (err?.status === 404 || err?.status === 400) {
-        setMedicine(null);
-      } else {
-        setLoadError(
-          err?.message || "Unable to load medicine details from the API."
-        );
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [id]);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
-    loadDetail();
-  }, [loadDetail]);
+    let active = true;
+    getMedicineById(id)
+      .then((data) => {
+        if (!active) return;
+        setLoadError("");
+        setMedicine(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err?.status === 404 || err?.status === 400) {
+          setMedicine(null);
+        } else {
+          setLoadError(
+            err?.message || "Unable to load medicine details from the API."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id, reloadTick]);
+
+  const handleRetry = () => {
+    setIsLoading(true);
+    setReloadTick((t) => t + 1);
+  };
 
   usePageTitle(medicine ? medicine.name : "Medicine Details");
 
@@ -150,7 +161,7 @@ export default function MedicineDetailsPage() {
             variant="primary"
             size="sm"
             leftIcon={<RefreshCw className="h-4 w-4" />}
-            onClick={loadDetail}
+            onClick={handleRetry}
           >
             Retry
           </Button>

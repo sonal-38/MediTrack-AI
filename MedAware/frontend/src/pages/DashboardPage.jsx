@@ -51,7 +51,6 @@ export default function DashboardPage() {
     markDoseTaken,
     skipDose,
     updateDoseStatus,
-    addMedicine,
     addSymptomReport,
     generateDoctorReport,
   } = useMedication();

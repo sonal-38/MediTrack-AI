@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
@@ -94,35 +94,42 @@ export default function MyMedicinesPage() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const fetchMedicinesData = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError("");
-    try {
-      const [listResult, summaryResult] = await Promise.all([
-        getMedicines({
-          page,
-          limit: PAGE_SIZE,
-          search: debouncedSearch,
-          status: statusFilter,
-          medicineForm: formFilter,
-          source: sourceFilter,
-          sortBy,
-          sortOrder,
-        }),
-        getMedicineSummary(),
-      ]);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getMedicines({
+        page,
+        limit: PAGE_SIZE,
+        search: debouncedSearch,
+        status: statusFilter,
+        medicineForm: formFilter,
+        source: sourceFilter,
+        sortBy,
+        sortOrder,
+      }),
+      getMedicineSummary(),
+    ])
+      .then(([listResult, summaryResult]) => {
+        if (!active) return;
+        setLoadError("");
+        setItems(listResult.items);
+        setTotal(listResult.total);
+        setTotalPages(listResult.totalPages);
+        setSummary(summaryResult);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err?.message || "Unable to load medicines from the backend API."
+        );
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
-      setItems(listResult.items);
-      setTotal(listResult.total);
-      setTotalPages(listResult.totalPages);
-      setSummary(summaryResult);
-    } catch (err) {
-      setLoadError(
-        err?.message || "Unable to load medicines from the backend API."
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    return () => {
+      active = false;
+    };
   }, [
     page,
     debouncedSearch,
@@ -131,13 +138,11 @@ export default function MyMedicinesPage() {
     sourceFilter,
     sortBy,
     sortOrder,
+    reloadTick,
   ]);
 
-  useEffect(() => {
-    fetchMedicinesData();
-  }, [fetchMedicinesData, reloadTick]);
-
   const refreshAll = () => {
+    setIsLoading(true);
     setReloadTick((t) => t + 1);
     refreshMedicineSummary?.();
   };
@@ -445,7 +450,7 @@ export default function MyMedicinesPage() {
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-              onClick={fetchMedicinesData}
+              onClick={refreshAll}
             >
               Retry
             </Button>
