@@ -27,6 +27,10 @@ import {
 } from "../components/ui";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
+import {
+  CONSULTATION_STATUS_BADGES,
+  isUpcomingConsultation,
+} from "../services/consultationService";
 import { cn } from "../utils/cn";
 import { formatIsoShortDate } from "../utils/dateUtils";
 
@@ -36,13 +40,7 @@ const TABS = [
   { id: "all", label: "All Consultations" },
 ];
 
-const STATUS_BADGE = {
-  Draft: "neutral",
-  "Demo request saved": "warning",
-  "User-confirmed appointment": "info",
-  Completed: "success",
-  Cancelled: "error",
-};
+const STATUS_BADGE = CONSULTATION_STATUS_BADGES;
 
 export default function ConsultationsPage() {
   usePageTitle("Consultations");
@@ -65,9 +63,7 @@ export default function ConsultationsPage() {
 
   const summary = useMemo(() => {
     const total = consultations.length;
-    const upcoming = consultations.filter(
-      (c) => c.status !== "Completed" && c.status !== "Cancelled"
-    ).length;
+    const upcoming = consultations.filter((c) => isUpcomingConsultation(c)).length;
     const completed = consultations.filter(
       (c) => c.status === "Completed"
     ).length;

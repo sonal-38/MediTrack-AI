@@ -8,14 +8,10 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { Badge, Button, Card } from "../ui";
-
-const STATUS_BADGE = {
-  Draft: { label: "Draft", variant: "neutral" },
-  "Demo request saved": { label: "Demo request saved", variant: "warning" },
-  "User-confirmed appointment": { label: "User-confirmed", variant: "primary" },
-  Completed: { label: "Completed", variant: "success" },
-  Cancelled: { label: "Cancelled", variant: "neutral" },
-};
+import {
+  CONSULTATION_STATUS_BADGES,
+  isUpcomingConsultation,
+} from "../../services/consultationService";
 
 export function DashboardConsultationsCard({
   consultations = [],
@@ -27,11 +23,10 @@ export function DashboardConsultationsCard({
   const upcomingPlans = consultations
     .filter(
       (c) =>
-        c.status !== "Cancelled" &&
-        (c.status === "Demo request saved" ||
-          c.status === "Draft" ||
-          c.status === "User-confirmed appointment" ||
-          (c.followUpDate && (!todayIso || c.followUpDate >= todayIso)))
+        isUpcomingConsultation(c, todayIso) ||
+        (c.status !== "Cancelled" &&
+          Boolean(c.followUpDate) &&
+          (!todayIso || c.followUpDate >= todayIso))
     )
     .sort((a, b) => {
       const aDate = a.preferredDate || a.followUpDate || "9999-99-99";
@@ -84,11 +79,9 @@ export function DashboardConsultationsCard({
       ) : (
         <div className="space-y-2.5">
           {displayedItems.map((item) => {
-            const badgeCfg =
-              STATUS_BADGE[item.status] || {
-                label: item.status || "Demo Request",
-                variant: "warning",
-              };
+            const badgeVariant =
+              CONSULTATION_STATUS_BADGES[item.status] || "warning";
+            const badgeLabel = item.status || "Demo request saved";
             return (
               <div
                 key={item.id}
@@ -112,7 +105,7 @@ export function DashboardConsultationsCard({
                       {item.specialization}
                     </p>
                   </div>
-                  <Badge variant={badgeCfg.variant}>{badgeCfg.label}</Badge>
+                  <Badge variant={badgeVariant}>{badgeLabel}</Badge>
                 </div>
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#64748B]">

@@ -3,8 +3,41 @@ import { addDaysIso, getTodayIsoDate } from "../utils/dateUtils.js";
 /**
  * Fictional demonstration consultation request & follow-up service.
  * Persists ONLY fictional demonstration records in localStorage.
- * Ready to swap for Flask REST APIs in backend integration phases.
+ *
+ * Service Contract (ready to swap with Flask + Supabase REST endpoints):
+ * - getConsultations(filters)             -> GET /api/consultations
+ * - getConsultationById(id)               -> GET /api/consultations/:id
+ * - createConsultation(data)              -> POST /api/consultations
+ * - updateConsultation(id, data)          -> PATCH /api/consultations/:id
+ * - cancelConsultation(id)                -> POST /api/consultations/:id/cancel
+ * - completeConsultation(id)              -> POST /api/consultations/:id/complete
+ * - attachReport(consultationId, reportId)-> PUT /api/consultations/:id/report
+ * - addConsultationNotes(id, noteFields)  -> PUT /api/consultations/:id/notes
  */
+export const CONSULTATION_API_ROUTES = {
+  list: "/api/consultations",
+  detail: (id) => `/api/consultations/${encodeURIComponent(id)}`,
+  cancel: (id) => `/api/consultations/${encodeURIComponent(id)}/cancel`,
+  complete: (id) => `/api/consultations/${encodeURIComponent(id)}/complete`,
+  report: (id) => `/api/consultations/${encodeURIComponent(id)}/report`,
+  notes: (id) => `/api/consultations/${encodeURIComponent(id)}/notes`,
+};
+
+export const CONSULTATION_STATUSES = [
+  "Draft",
+  "Demo request saved",
+  "User-confirmed appointment",
+  "Completed",
+  "Cancelled",
+];
+
+export const CONSULTATION_STATUS_BADGES = {
+  Draft: "neutral",
+  "Demo request saved": "warning",
+  "User-confirmed appointment": "info",
+  Completed: "success",
+  Cancelled: "error",
+};
 
 const STORAGE_KEY = "medaware_demo_consultations_v1";
 
@@ -85,6 +118,17 @@ function writeStore(list) {
   }
 }
 
+export function isUpcomingConsultation(item, today = getTodayIsoDate()) {
+  if (!item) return false;
+  if (item.status === "Completed" || item.status === "Cancelled") return false;
+  return (
+    item.preferredDate >= today ||
+    item.status === "Draft" ||
+    item.status === "Demo request saved" ||
+    item.status === "User-confirmed appointment"
+  );
+}
+
 export async function getConsultations(filters = {}) {
   await delay(140);
   const all = readStore();
@@ -96,18 +140,16 @@ export async function getConsultations(filters = {}) {
         return false;
       }
       if (filters.scope === "upcoming") {
-        return (
-          item.status !== "Completed" &&
-          item.status !== "Cancelled" &&
-          (item.preferredDate >= today || item.status === "Draft" || item.status === "Demo request saved" || item.status === "User-confirmed appointment")
-        );
+        return isUpcomingConsultation(item, today);
       }
       if (filters.scope === "past") {
         return item.status === "Completed" || item.status === "Cancelled";
       }
       return true;
     })
-    .sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
+    .sort((a, b) =>
+      (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || "")
+    );
 }
 
 export async function getConsultationById(id) {
@@ -151,17 +193,28 @@ export async function createConsultation(data) {
   return record;
 }
 
-export async function updateConsultation(id, data) {
+export async function updateConsultation(id, data = {}) {
   await delay(180);
   const current = readStore();
   const nowIso = new Date().toISOString();
   let updatedItem = null;
 
+  // Guard immutable metadata & constrain status values to supported demo lifecycle states
+  const sanitizedPatch = { ...data };
+  delete sanitizedPatch.id;
+  delete sanitizedPatch.createdAt;
+  if (
+    sanitizedPatch.status !== undefined &&
+    !CONSULTATION_STATUSES.includes(sanitizedPatch.status)
+  ) {
+    delete sanitizedPatch.status;
+  }
+
   const next = current.map((item) => {
     if (item.id !== id) return item;
     updatedItem = {
       ...item,
-      ...data,
+      ...sanitizedPatch,
       updatedAt: nowIso,
     };
     return updatedItem;
@@ -189,10 +242,16 @@ export async function addConsultationNotes(id, noteFields = {}) {
     typeof noteFields === "string"
       ? { notes: noteFields }
       : {
-          notes: noteFields.notes,
-          doctorAdvice: noteFields.doctorAdvice,
-          prescribedChanges: noteFields.prescribedChanges,
-          followUpDate: noteFields.followUpDate,
+          ...(noteFields.notes !== undefined ? { notes: noteFields.notes } : {}),
+          ...(noteFields.doctorAdvice !== undefined
+            ? { doctorAdvice: noteFields.doctorAdvice }
+            : {}),
+          ...(noteFields.prescribedChanges !== undefined
+            ? { prescribedChanges: noteFields.prescribedChanges }
+            : {}),
+          ...(noteFields.followUpDate !== undefined
+            ? { followUpDate: noteFields.followUpDate }
+            : {}),
         };
   return updateConsultation(id, payload);
 }

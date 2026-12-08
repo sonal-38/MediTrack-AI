@@ -5,11 +5,40 @@ import {
 
 /**
  * Fictional demonstration doctor directory service.
- * Ready to swap for Flask REST API endpoints in backend integration phases.
+ *
+ * Service Contract (ready to swap with Flask + Supabase REST endpoints):
+ * - getSpecializations() -> GET /api/doctors/specializations
+ * - getDoctors(filters)  -> GET /api/doctors?query=&city=&specialization=&type=
+ * - getDoctorById(id)    -> GET /api/doctors/:id
+ * - searchDoctors(query) -> GET /api/doctors?query=
  */
+export const DOCTOR_API_ROUTES = {
+  list: "/api/doctors",
+  detail: (id) => `/api/doctors/${encodeURIComponent(id)}`,
+  specializations: "/api/doctors/specializations",
+};
 
 function delay(ms = 180) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function matchesTextQuery(doc, q) {
+  if (!q) return true;
+  return (
+    doc.name.toLowerCase().includes(q) ||
+    doc.specialization.toLowerCase().includes(q) ||
+    doc.clinicName.toLowerCase().includes(q) ||
+    doc.location.toLowerCase().includes(q)
+  );
+}
+
+function matchesLocationQuery(doc, locQ) {
+  if (!locQ) return true;
+  return (
+    doc.location.toLowerCase().includes(locQ) ||
+    doc.city.toLowerCase().includes(locQ) ||
+    doc.locality.toLowerCase().includes(locQ)
+  );
 }
 
 export async function getSpecializations() {
@@ -43,24 +72,7 @@ export async function getDoctors(filters = {}) {
       return false;
     }
 
-    if (q) {
-      const matchesQuery =
-        doc.name.toLowerCase().includes(q) ||
-        doc.specialization.toLowerCase().includes(q) ||
-        doc.clinicName.toLowerCase().includes(q) ||
-        doc.location.toLowerCase().includes(q);
-      if (!matchesQuery) return false;
-    }
-
-    if (locQ) {
-      const matchesLoc =
-        doc.location.toLowerCase().includes(locQ) ||
-        doc.city.toLowerCase().includes(locQ) ||
-        doc.locality.toLowerCase().includes(locQ);
-      if (!matchesLoc) return false;
-    }
-
-    return true;
+    return matchesTextQuery(doc, q) && matchesLocationQuery(doc, locQ);
   });
 }
 
