@@ -3,6 +3,7 @@
 from typing import Dict
 
 from flask import Flask, Response, request
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from app.extensions import cors
 
@@ -28,7 +29,13 @@ def configure_cors(app: Flask) -> None:
 
 
 def register_security_headers(app: Flask) -> None:
-    """Attach defensive HTTP security headers to outgoing responses."""
+    """Enforce request size limits and attach defensive HTTP security headers."""
+
+    @app.before_request
+    def enforce_max_content_length() -> None:
+        max_bytes = app.config.get("MAX_CONTENT_LENGTH")
+        if max_bytes and request.content_length and request.content_length > int(max_bytes):
+            raise RequestEntityTooLarge()
 
     @app.after_request
     def apply_security_headers(response: Response) -> Response:

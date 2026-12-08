@@ -1,0 +1,73 @@
+"""Tests for system, health, readiness, API info, root, and Swagger endpoints."""
+
+from flask.testing import FlaskClient
+
+
+def test_root_endpoint_returns_api_info_and_swagger_path(client: FlaskClient) -> None:
+    resp = client.get("/")
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["success"] is True
+    assert body["data"]["name"] == "MedGuardian AI API"
+    assert body["data"]["documentation"]["swagger_ui"] == "/apidocs/"
+    assert body["data"]["documentation"]["openapi_spec"] == "/apispec_1.json"
+
+
+def test_health_endpoint_returns_healthy_status(client: FlaskClient) -> None:
+    resp = client.get("/api/v1/health")
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["success"] is True
+    assert body["data"]["status"] == "healthy"
+    assert body["data"]["version"] == "1.0.0"
+    assert body["data"]["service"] == "MedGuardian AI / MedAware Backend"
+    assert "timestamp" in body["data"]
+
+
+def test_readiness_endpoint_marks_external_integrations_not_configured(
+    client: FlaskClient,
+) -> None:
+    resp = client.get("/api/v1/ready")
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["success"] is True
+    assert body["data"]["ready"] is True
+    integrations = body["data"]["integrations"]
+    for key in ("supabase", "gemini", "sider", "twilio"):
+        assert integrations[key]["configured"] is False
+        assert integrations[key]["connected"] is False
+        assert integrations[key]["status"] == "not_configured"
+
+
+def test_info_endpoint_returns_metadata_without_secrets(client: FlaskClient) -> None:
+    resp = client.get("/api/v1/info")
+    assert resp.status_code == 200
+    raw = resp.get_data(as_text=True)
+    body = resp.get_json()
+    assert body["success"] is True
+    assert body["data"]["name"] == "MedGuardian AI API"
+    assert body["data"]["version"] == "1.0.0"
+    assert body["data"]["documentation"]["swagger_ui"] == "/apidocs/"
+    for sensitive_key in ("SECRET_KEY", "SUPABASE_SECRET_KEY", "GEMINI_API_KEY", "TWILIO_AUTH_TOKEN"):
+        assert sensitive_key not in raw
+
+
+def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
+    ui_resp = client.get("/apidocs/")
+    assert ui_resp.status_code == 200
+    assert "text/html" in ui_resp.content_type
+
+    spec_resp = client.get("/apispec_1.json")
+    assert spec_resp.status_code == 200
+    spec = spec_resp.get_json()
+    assert spec["swagger"] == "2.0"
+    assert spec["info"]["title"] == "MedGuardian AI API"
+    assert spec["info"]["version"] == "1.0.0"
+    assert "BearerAuth" in spec["securityDefinitions"]
+    assert len(spec["tags"]) == 14
+    assert sorted(spec["paths"].keys()) == [
+        "/",
+        "/api/v1/health",
+        "/api/v1/info",
+        "/api/v1/ready",
+    ]
