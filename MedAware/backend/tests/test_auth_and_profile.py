@@ -138,7 +138,7 @@ def test_legacy_hs256_token_requires_verified_supabase_lookup(
     app, uid = supabase_app
     client = app.test_client()
 
-    legacy_tok = jwt.encode({"sub": uid}, "arbitrary-hs-secret", algorithm="HS256")
+    legacy_tok = jwt.encode({"sub": uid}, "arbitrary-hs256-test-secret-key-32-chars", algorithm="HS256")
 
     with patch("app.middleware.auth_middleware.requests.get") as mock_get:
         mock_get.return_value = MagicMock(status_code=401)
