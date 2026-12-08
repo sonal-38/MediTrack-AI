@@ -56,6 +56,7 @@ const ROUTE_TITLES = {
 function getRouteTitle(pathname) {
   if (ROUTE_TITLES[pathname]) return ROUTE_TITLES[pathname];
   if (pathname.startsWith("/medicines/")) return "Medicine Details";
+  if (pathname.startsWith("/doctors/")) return "Doctor Profile";
   return "MedAware";
 }
 

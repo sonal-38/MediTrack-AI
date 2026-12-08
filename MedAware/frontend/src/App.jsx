@@ -7,6 +7,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { MedicationProvider } from "./context/MedicationContext";
 import AssistantPage from "./pages/AssistantPage";
 import DashboardPage from "./pages/DashboardPage";
+import DoctorProfilePage from "./pages/DoctorProfilePage";
 import DoctorsPage from "./pages/DoctorsPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import LandingPage from "./pages/LandingPage";
@@ -71,6 +72,7 @@ export default function App() {
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/reports/preview" element={<ReportPreviewPage />} />
               <Route path="/doctors" element={<DoctorsPage />} />
+              <Route path="/doctors/:id" element={<DoctorProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
 
