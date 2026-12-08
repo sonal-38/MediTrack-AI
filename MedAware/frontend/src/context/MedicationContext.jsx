@@ -36,6 +36,15 @@ import {
   getGeneratedReports,
   saveGeneratedReportSnapshot,
 } from "../services/reportService";
+import {
+  addConsultationNotes as addConsultationNotesService,
+  attachReport as attachReportService,
+  cancelConsultation as cancelConsultationService,
+  completeConsultation as completeConsultationService,
+  createConsultation as createConsultationService,
+  getConsultations,
+  updateConsultation as updateConsultationService,
+} from "../services/consultationService";
 import { getDailyAdherence } from "../services/analyticsService";
 import {
   addDaysIso,
@@ -51,6 +60,7 @@ export function MedicationProvider({ children }) {
   const [preferences, setPreferences] = useState(DEFAULT_REMINDER_PREFERENCES);
   const [symptomReports, setSymptomReports] = useState([]);
   const [generatedReports, setGeneratedReports] = useState([]);
+  const [consultations, setConsultations] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -67,6 +77,7 @@ export function MedicationProvider({ children }) {
         setPreferences(data.preferences);
         setSymptomReports(getSymptoms());
         setGeneratedReports(getGeneratedReports());
+        setConsultations(await getConsultations());
         setNotifications(data.notifications);
       } finally {
         if (active) setIsLoading(false);
@@ -316,6 +327,42 @@ export function MedicationProvider({ children }) {
     return next;
   }, []);
 
+  const createConsultation = useCallback(async (payload) => {
+    const created = await createConsultationService(payload);
+    setConsultations(await getConsultations());
+    return created;
+  }, []);
+
+  const updateConsultation = useCallback(async (id, payload) => {
+    const updated = await updateConsultationService(id, payload);
+    setConsultations(await getConsultations());
+    return updated;
+  }, []);
+
+  const cancelConsultation = useCallback(async (id) => {
+    const updated = await cancelConsultationService(id);
+    setConsultations(await getConsultations());
+    return updated;
+  }, []);
+
+  const completeConsultation = useCallback(async (id) => {
+    const updated = await completeConsultationService(id);
+    setConsultations(await getConsultations());
+    return updated;
+  }, []);
+
+  const attachReportToConsultation = useCallback(async (consultationId, reportId) => {
+    const updated = await attachReportService(consultationId, reportId);
+    setConsultations(await getConsultations());
+    return updated;
+  }, []);
+
+  const addConsultationNotes = useCallback(async (id, noteFields) => {
+    const updated = await addConsultationNotesService(id, noteFields);
+    setConsultations(await getConsultations());
+    return updated;
+  }, []);
+
   // Derived today's doses sorted chronologically
   const todayDoses = useMemo(() => {
     return doseLogs
@@ -422,6 +469,7 @@ export function MedicationProvider({ children }) {
     preferences,
     symptomReports,
     generatedReports,
+    consultations,
     notifications,
     todayIso,
     isLoading,
@@ -454,6 +502,12 @@ export function MedicationProvider({ children }) {
     markSymptomResolved,
     generateDoctorReport,
     deleteDoctorReport,
+    createConsultation,
+    updateConsultation,
+    cancelConsultation,
+    completeConsultation,
+    attachReportToConsultation,
+    addConsultationNotes,
   };
 
   return (

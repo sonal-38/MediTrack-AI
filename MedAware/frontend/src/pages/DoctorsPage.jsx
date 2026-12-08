@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import toast from "react-hot-toast";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   LayoutGrid,
@@ -11,6 +10,7 @@ import {
   ShieldAlert,
   Stethoscope,
 } from "lucide-react";
+import { ConsultationRequestModal } from "../components/doctors/ConsultationRequestModal";
 import { DoctorCard } from "../components/doctors/DoctorCard";
 import { NearbyDiscoveryPanel } from "../components/doctors/NearbyDiscoveryPanel";
 import { Badge, Button, Card, CardSkeleton, EmptyState } from "../components/ui";
@@ -25,7 +25,12 @@ import { cn } from "../utils/cn";
 export default function DoctorsPage() {
   usePageTitle("Find a Healthcare Professional");
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+
+  const initialSymptomIds = Array.isArray(location.state?.symptomIds)
+    ? location.state.symptomIds
+    : [];
 
   const [query, setQuery] = useState("");
   const [cityQuery, setCityQuery] = useState("");
@@ -37,6 +42,7 @@ export default function DoctorsPage() {
   const [nearbyOpen, setNearbyOpen] = useState(
     () => searchParams.get("nearby") === "1"
   );
+  const [consultDoctorTarget, setConsultDoctorTarget] = useState(null);
   const [doctors, setDoctors] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -324,13 +330,18 @@ export default function DoctorsPage() {
               doctor={doctor}
               viewMode={viewMode}
               onViewProfile={(doc) => navigate(`/doctors/${doc.id}`)}
-              onRequestConsultation={(doc) =>
-                toast(`Demo consultation request flow for ${doc.name} will open in Step 6.4.`)
-              }
+              onRequestConsultation={(doc) => setConsultDoctorTarget(doc)}
             />
           ))}
         </div>
       )}
+
+      <ConsultationRequestModal
+        isOpen={Boolean(consultDoctorTarget)}
+        onClose={() => setConsultDoctorTarget(null)}
+        doctor={consultDoctorTarget}
+        initialSymptomIds={initialSymptomIds}
+      />
     </motion.div>
   );
 }

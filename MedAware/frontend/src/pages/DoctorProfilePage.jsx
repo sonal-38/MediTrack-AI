@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -16,6 +15,7 @@ import {
   Stethoscope,
   Video,
 } from "lucide-react";
+import { ConsultationRequestModal } from "../components/doctors/ConsultationRequestModal";
 import { DoctorReportConfigModal } from "../components/reports/DoctorReportConfigModal";
 import {
   Badge,
@@ -48,6 +48,7 @@ export default function DoctorProfilePage() {
   const [doctor, setDoctor] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [consultOpen, setConsultOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -125,9 +126,7 @@ export default function DoctorProfilePage() {
             variant="primary"
             size="sm"
             leftIcon={<CalendarPlus className="h-4 w-4" />}
-            onClick={() =>
-              toast(`Demo consultation request flow for ${doctor.name} will open in Step 6.4.`)
-            }
+            onClick={() => setConsultOpen(true)}
           >
             Request Consultation
           </Button>
@@ -301,6 +300,11 @@ export default function DoctorProfilePage() {
             state: { reportSnapshot: saved },
           });
         }}
+      />
+      <ConsultationRequestModal
+        isOpen={consultOpen}
+        onClose={() => setConsultOpen(false)}
+        doctor={doctor}
       />
     </motion.div>
   );
