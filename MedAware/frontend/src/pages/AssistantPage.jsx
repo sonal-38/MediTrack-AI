@@ -11,6 +11,7 @@ import {
 import { ChatComposer } from "../components/assistant/ChatComposer";
 import { ChatMessageBubble } from "../components/assistant/ChatMessageBubble";
 import { ConversationSidebar } from "../components/assistant/ConversationSidebar";
+import DoctorSuggestionCard from "../components/assistant/DoctorSuggestionCard";
 import { MedicationAssociationCards } from "../components/assistant/MedicationAssociationCards";
 import { MedicationContextPanel } from "../components/assistant/MedicationContextPanel";
 import { SymptomExtractionCard } from "../components/assistant/SymptomExtractionCard";
@@ -371,7 +372,10 @@ export default function AssistantPage() {
                   message={msg}
                   onRetry={handleRetryMessage}
                   extraContent={
-                    msg.extractedDraft || msg.associations || msg.noAssociationMessage ? (
+                    msg.extractedDraft ||
+                    msg.associations ||
+                    msg.noAssociationMessage ||
+                    (msg.suggestDoctorAction && !msg.urgentGuidance) ? (
                       <div className="space-y-2.5">
                         {msg.extractedDraft && (
                           <SymptomExtractionCard
@@ -387,6 +391,9 @@ export default function AssistantPage() {
                             associations={msg.associations}
                             noAssociationMessage={msg.noAssociationMessage}
                           />
+                        )}
+                        {msg.suggestDoctorAction && !msg.urgentGuidance && (
+                          <DoctorSuggestionCard />
                         )}
                       </div>
                     ) : null

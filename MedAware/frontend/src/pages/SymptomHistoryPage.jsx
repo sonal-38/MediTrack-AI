@@ -10,10 +10,12 @@ import {
   Clock,
   Edit3,
   Eye,
+  FileBarChart2,
   ListTree,
   MessageSquare,
   Plus,
   Search,
+  Stethoscope,
   Table2,
 } from "lucide-react";
 import { EditSymptomModal } from "../components/symptoms/EditSymptomModal";
@@ -63,6 +65,7 @@ export default function SymptomHistoryPage() {
 
   const [detailsTarget, setDetailsTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [removeTarget, setRemoveTarget] = useState(null);
 
   // Include both current medicines and any preserved historical associations in filter options
@@ -172,8 +175,23 @@ export default function SymptomHistoryPage() {
   const handleConfirmRemove = () => {
     if (!removeTarget) return;
     removeSymptomRecord(removeTarget.id);
+    setSelectedIds((prev) => prev.filter((item) => item !== removeTarget.id));
     toast.success(`Removed "${removeTarget.symptomName}" from symptom history.`);
     setRemoveTarget(null);
+  };
+
+  const toggleSelectSymptom = (symptomId) => {
+    setSelectedIds((prev) =>
+      prev.includes(symptomId)
+        ? prev.filter((id) => id !== symptomId)
+        : [...prev, symptomId]
+    );
+  };
+
+  const handlePrepareConsultation = () => {
+    navigate("/doctors", {
+      state: { symptomIds: selectedIds },
+    });
   };
 
   const resetFilters = () => {
@@ -245,14 +263,36 @@ export default function SymptomHistoryPage() {
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="md"
-          leftIcon={<Plus className="h-4 w-4" />}
-          onClick={() => navigate("/assistant")}
-        >
-          Report New Symptom
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="outline"
+            size="md"
+            leftIcon={<FileBarChart2 className="h-4 w-4" />}
+            onClick={() => navigate("/reports")}
+          >
+            Generate Health Report
+          </Button>
+          <Button
+            variant="outline"
+            size="md"
+            leftIcon={<Stethoscope className="h-4 w-4" />}
+            onClick={() =>
+              navigate("/doctors", {
+                state: selectedIds.length > 0 ? { symptomIds: selectedIds } : undefined,
+              })
+            }
+          >
+            Find a Healthcare Professional
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            leftIcon={<Plus className="h-4 w-4" />}
+            onClick={() => navigate("/assistant")}
+          >
+            Report New Symptom
+          </Button>
+        </div>
       </section>
 
       {/* Summary Cards */}
@@ -473,6 +513,45 @@ export default function SymptomHistoryPage() {
         </div>
       </Card>
 
+      {/* Consultation Selection Banner */}
+      {selectedIds.length > 0 && (
+        <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-[#0F172A]">
+              {selectedIds.length} symptom{selectedIds.length === 1 ? "" : "s"} selected for consultation
+            </p>
+            <p className="text-xs text-[#64748B]">
+              Pre-attach these selected episodes when starting a demonstration consultation request.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedIds([])}
+            >
+              Clear Selection
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<FileBarChart2 className="h-3.5 w-3.5" />}
+              onClick={() => navigate("/reports")}
+            >
+              Generate Health Report
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<Stethoscope className="h-3.5 w-3.5" />}
+              onClick={handlePrepareConsultation}
+            >
+              Prepare for Consultation
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
       {symptomReports.length === 0 ? (
         <EmptyState
@@ -513,11 +592,26 @@ export default function SymptomHistoryPage() {
               <div className="space-y-3 pl-3 border-l-2 border-teal-100">
                 {items.map((rec) => {
                   const isResolved = rec.resolutionStatus === "resolved";
+                  const isSelected = selectedIds.includes(rec.id);
                   return (
-                    <Card key={rec.id} hoverable padding="p-5">
+                    <Card
+                      key={rec.id}
+                      hoverable
+                      padding="p-5"
+                      className={isSelected ? "border-[#0D9488] ring-2 ring-teal-100" : ""}
+                    >
                       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                         <div className="space-y-2 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelectSymptom(rec.id)}
+                                aria-label={`Select ${rec.symptomName} for consultation`}
+                                className="h-4 w-4 rounded border-slate-300 text-[#0D9488] focus:ring-[#0D9488]"
+                              />
+                            </label>
                             <h4 className="text-base font-bold text-[#0F172A]">
                               {rec.symptomName}
                             </h4>
@@ -619,6 +713,7 @@ export default function SymptomHistoryPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                  <th className="px-4 py-3.5 w-10">Select</th>
                   <th className="px-4 py-3.5">Date</th>
                   <th className="px-4 py-3.5">Symptom</th>
                   <th className="px-4 py-3.5">Severity</th>
@@ -631,11 +726,24 @@ export default function SymptomHistoryPage() {
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filteredSymptoms.map((rec) => {
                   const isResolved = rec.resolutionStatus === "resolved";
+                  const isSelected = selectedIds.includes(rec.id);
                   return (
                     <tr
                       key={rec.id}
-                      className="hover:bg-slate-50/70 transition-colors"
+                      className={cn(
+                        "hover:bg-slate-50/70 transition-colors",
+                        isSelected && "bg-teal-50/40"
+                      )}
                     >
+                      <td className="px-4 py-3.5">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectSymptom(rec.id)}
+                          aria-label={`Select ${rec.symptomName} for consultation`}
+                          className="h-4 w-4 rounded border-slate-300 text-[#0D9488] focus:ring-[#0D9488]"
+                        />
+                      </td>
                       <td className="px-4 py-3.5 whitespace-nowrap text-xs text-[#0F172A]">
                         {formatIsoShortDate(rec.reportedDate)}
                       </td>

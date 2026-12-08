@@ -218,6 +218,7 @@ function generateMockAssistantResponse(
       associations: sideEffectMatch.associations,
       noAssociationMessage: sideEffectMatch.message,
       mergedIntoMessageId: hasOverlap ? latestDraftMsg.id : null,
+      suggestDoctorAction: !extraction.urgentGuidance,
     };
   }
 
@@ -258,6 +259,7 @@ function generateMockAssistantResponse(
       associations: sideEffectMatch.associations,
       noAssociationMessage: sideEffectMatch.message,
       mergedIntoMessageId: latestDraftMsg.id,
+      suggestDoctorAction: !latestDraftMsg.urgentGuidance,
     };
   }
 
@@ -365,6 +367,23 @@ function generateMockAssistantResponse(
     return {
       content:
         "I cannot diagnose medical conditions, confirm causes, or advise changing or stopping any prescribed medication.\n\nReal AI clinical reasoning and backend integration are **not yet available** in this demonstration preview. Please **consult a qualified healthcare professional** before making any changes to your medication routine.\n\n*Simulated Demo Response.*",
+      suggestDoctorAction: true,
+    };
+  }
+
+  // 6. Doctor / specialist discovery questions
+  if (
+    lower.includes("doctor") ||
+    lower.includes("specialist") ||
+    lower.includes("physician") ||
+    lower.includes("consult") ||
+    lower.includes("appointment") ||
+    lower.includes("see someone")
+  ) {
+    return {
+      content:
+        "Preparing for a conversation with a healthcare professional can help ensure your medication and symptom records are clear.\n\nYou can browse our **demonstration doctor directory** by specialization below or generate a **Doctor Report** from **Reports & Analytics** beforehand.\n\n*Simulated Demo Response: Informational support only — no live clinical booking is connected.*",
+      suggestDoctorAction: true,
     };
   }
 
@@ -532,6 +551,10 @@ export async function sendMessage(
                     associations: generated.associations || m.associations,
                     noAssociationMessage:
                       generated.noAssociationMessage || m.noAssociationMessage,
+                    suggestDoctorAction:
+                      typeof generated.suggestDoctorAction === "boolean"
+                        ? generated.suggestDoctorAction
+                        : m.suggestDoctorAction,
                   }
                 : m
             ),
@@ -549,6 +572,7 @@ export async function sendMessage(
     extractedDraft: generated.mergedIntoMessageId ? null : generated.extractedDraft || null,
     associations: generated.associations || null,
     noAssociationMessage: generated.noAssociationMessage || null,
+    suggestDoctorAction: Boolean(generated.suggestDoctorAction && !generated.urgentGuidance),
     timestamp: new Date().toISOString(),
     timestampLabel: formatNowLabel(),
     status: "sent",
@@ -648,6 +672,7 @@ export async function retryMessage(
     extractedDraft: generated.extractedDraft || null,
     associations: generated.associations || null,
     noAssociationMessage: generated.noAssociationMessage || null,
+    suggestDoctorAction: Boolean(generated.suggestDoctorAction && !generated.urgentGuidance),
     timestamp: new Date().toISOString(),
     timestampLabel: formatNowLabel(),
     status: "sent",
