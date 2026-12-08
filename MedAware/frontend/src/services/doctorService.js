@@ -72,3 +72,34 @@ export async function getDoctorById(id) {
 export async function searchDoctors(query) {
   return getDoctors({ query });
 }
+
+export function buildGoogleMapsSearchUrl({
+  specialization = "General Physician",
+  locality = "",
+  city = "",
+  facilityType = "",
+  coords = null,
+}) {
+  const spec = String(specialization || "General Physician").trim();
+  const facilitySuffix = facilityType ? ` ${facilityType}` : "";
+  const locationParts = [locality, city]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean);
+
+  if (locationParts.length > 0) {
+    const query = `${spec}${facilitySuffix} near ${locationParts.join(", ")}`;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+
+  if (coords && typeof coords.lat === "number" && typeof coords.lng === "number") {
+    const query = `${spec}${facilitySuffix} near me`;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      query
+    )}&center=${coords.lat},${coords.lng}`;
+  }
+
+  const fallbackQuery = `${spec}${facilitySuffix} near me`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    fallbackQuery
+  )}`;
+}

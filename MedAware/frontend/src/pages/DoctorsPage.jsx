@@ -12,6 +12,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { DoctorCard } from "../components/doctors/DoctorCard";
+import { NearbyDiscoveryPanel } from "../components/doctors/NearbyDiscoveryPanel";
 import { Badge, Button, Card, CardSkeleton, EmptyState } from "../components/ui";
 import {
   CONSULTATION_TYPES,
@@ -33,6 +34,9 @@ export default function DoctorsPage() {
   );
   const [consultationType, setConsultationType] = useState("all");
   const [viewMode, setViewMode] = useState("grid");
+  const [nearbyOpen, setNearbyOpen] = useState(
+    () => searchParams.get("nearby") === "1"
+  );
   const [doctors, setDoctors] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -98,13 +102,17 @@ export default function DoctorsPage() {
           variant="primary"
           size="md"
           leftIcon={<MapPin className="h-4 w-4" />}
-          onClick={() =>
-            toast("Location-based Google Maps discovery is being connected in Step 6.3.")
-          }
+          onClick={() => setNearbyOpen((p) => !p)}
         >
-          Find Nearby Doctors
+          {nearbyOpen ? "Hide Nearby Discovery" : "Find Nearby Doctors"}
         </Button>
       </section>
+
+      <NearbyDiscoveryPanel
+        isOpen={nearbyOpen}
+        onClose={() => setNearbyOpen(false)}
+        initialSpecialization={specialization}
+      />
 
       {/* Demo Transparency Notice */}
       <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 flex items-start gap-2.5 text-xs text-[#64748B]">
