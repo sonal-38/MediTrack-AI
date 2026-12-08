@@ -36,6 +36,7 @@ import {
   getGeneratedReports,
   saveGeneratedReportSnapshot,
 } from "../services/reportService";
+import { getDailyAdherence } from "../services/analyticsService";
 import {
   addDaysIso,
   getDayCodeFromIso,
@@ -322,22 +323,25 @@ export function MedicationProvider({ children }) {
       .sort((a, b) => time24ToMinutes(a.scheduledTime24) - time24ToMinutes(b.scheduledTime24));
   }, [doseLogs, todayIso]);
 
-  // Derived weekly adherence data from real doseLogs (last 7 days up to today)
+  // Derived weekly adherence data via shared analyticsService (no duplicated math)
   const weeklyAdherence = useMemo(() => {
-    const days = [];
-    for (let offset = -6; offset <= 0; offset += 1) {
-      const dateIso = addDaysIso(todayIso, offset);
-      const dayLabel = getDayCodeFromIso(dateIso);
-      const dayDoses = doseLogs.filter(
-        (d) => d.scheduledDate === dateIso && d.effectiveStatus !== "cancelled"
-      );
-      const taken = dayDoses.filter((d) => d.effectiveStatus === "taken").length;
-      const missed = dayDoses.filter((d) => d.effectiveStatus === "missed").length;
-      const skipped = dayDoses.filter((d) => d.effectiveStatus === "skipped").length;
-      days.push({ day: dayLabel, date: dateIso, taken, missed, skipped });
-    }
-    return days;
-  }, [doseLogs, todayIso]);
+    const daily = getDailyAdherence(
+      { fromDate: addDaysIso(todayIso, -6), toDate: todayIso },
+      {
+        doseLogs,
+        medicineId: "all",
+        timezone: preferences?.timezone || "Asia/Kolkata",
+        gracePeriodMinutes: preferences?.gracePeriodMinutes ?? 60,
+      }
+    );
+    return daily.map((row) => ({
+      day: getDayCodeFromIso(row.date),
+      date: row.date,
+      taken: row.taken,
+      missed: row.missed,
+      skipped: row.skipped,
+    }));
+  }, [doseLogs, todayIso, preferences]);
 
   const metrics = useMemo(() => {
     const totalMedicinesCount = medicines.length;

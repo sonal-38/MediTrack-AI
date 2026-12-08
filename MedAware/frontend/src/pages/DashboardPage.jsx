@@ -7,6 +7,7 @@ import { AddMedicineModal } from "../components/dashboard/AddMedicineModal";
 import { AssistantShortcutCard } from "../components/dashboard/AssistantShortcutCard";
 import { CorrectStatusModal } from "../components/dashboard/CorrectStatusModal";
 import { DailyProgressCard } from "../components/dashboard/DailyProgressCard";
+import { DashboardReportsWidget } from "../components/dashboard/DashboardReportsWidget";
 import { MedicationTimeline } from "../components/dashboard/MedicationTimeline";
 import { QuickActionsCard } from "../components/dashboard/QuickActionsCard";
 import { RecentSymptomsCard } from "../components/dashboard/RecentSymptomsCard";
@@ -14,10 +15,13 @@ import { ReportSymptomModal } from "../components/dashboard/ReportSymptomModal";
 import { SkipDoseModal } from "../components/dashboard/SkipDoseModal";
 import { SummaryCards } from "../components/dashboard/SummaryCards";
 import { UpcomingMedicationCard } from "../components/dashboard/UpcomingMedicationCard";
+import { DoctorReportConfigModal } from "../components/reports/DoctorReportConfigModal";
 import { Badge, Button, CardSkeleton } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { getDateRangeBounds } from "../services/analyticsService";
+import { buildReportSnapshot } from "../services/reportService";
 import { getTodayDisplayDate } from "../utils/dateUtils";
 
 export default function DashboardPage() {
@@ -26,9 +30,13 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const {
     medicines,
+    schedules,
+    doseLogs,
     todayDoses,
     weeklyAdherence,
+    preferences,
     symptomReports,
+    generatedReports,
     todayIso,
     isLoading,
     metrics,
@@ -37,15 +45,18 @@ export default function DashboardPage() {
     updateDoseStatus,
     addMedicine,
     addSymptomReport,
+    generateDoctorReport,
   } = useMedication();
 
   const [addMedicineOpen, setAddMedicineOpen] = useState(false);
   const [reportSymptomOpen, setReportSymptomOpen] = useState(false);
+  const [reportConfigOpen, setReportConfigOpen] = useState(false);
   const [skipDoseTarget, setSkipDoseTarget] = useState(null);
   const [correctDoseTarget, setCorrectDoseTarget] = useState(null);
 
   const firstName = user?.firstName || "Alex";
   const currentDate = getTodayDisplayDate();
+  const defaultReportRange = getDateRangeBounds("this_month", todayIso);
 
   if (isLoading) {
     return (
@@ -120,7 +131,12 @@ export default function DashboardPage() {
             onAddClick={() => setAddMedicineOpen(true)}
           />
 
-          <AdherenceChart data={weeklyAdherence} />
+          <AdherenceChart
+            data={weeklyAdherence}
+            doseLogs={doseLogs}
+            preferences={preferences}
+            todayIso={todayIso}
+          />
         </div>
 
         {/* Right Secondary Column */}
@@ -137,6 +153,11 @@ export default function DashboardPage() {
             onAddMedicine={() => setAddMedicineOpen(true)}
             onReportSymptom={() => setReportSymptomOpen(true)}
             onScanBill={() => navigate("/medicines/scan")}
+          />
+
+          <DashboardReportsWidget
+            latestReport={generatedReports[0] || null}
+            onOpenReportConfig={() => setReportConfigOpen(true)}
           />
 
           <AssistantShortcutCard
@@ -178,6 +199,29 @@ export default function DashboardPage() {
         isOpen={Boolean(correctDoseTarget)}
         onClose={() => setCorrectDoseTarget(null)}
         onSave={updateDoseStatus}
+      />
+
+      <DoctorReportConfigModal
+        isOpen={reportConfigOpen}
+        onClose={() => setReportConfigOpen(false)}
+        initialDateRange={defaultReportRange}
+        defaultPatientName={user?.fullName || "Alex Morgan"}
+        onPreviewReport={(cfg) => {
+          const snapshot = buildReportSnapshot(cfg, {
+            medicines,
+            schedules,
+            doseLogs,
+            symptomReports,
+            preferences,
+          });
+          navigate("/reports/preview", { state: { reportSnapshot: snapshot } });
+        }}
+        onGenerateReport={(cfg) => {
+          const saved = generateDoctorReport(cfg);
+          navigate(`/reports/preview?reportId=${encodeURIComponent(saved.id)}`, {
+            state: { reportSnapshot: saved },
+          });
+        }}
       />
     </motion.div>
   );
