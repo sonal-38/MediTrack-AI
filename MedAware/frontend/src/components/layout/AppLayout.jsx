@@ -42,6 +42,7 @@ const NAV_ITEMS = [
 const ROUTE_TITLES = {
   "/dashboard": "Overview",
   "/medicines": "My Medicines",
+  "/medicines/scan": "Scan Medical Bill",
   "/schedule": "Medication Schedule",
   "/medication-history": "Medication History",
   "/assistant": "AI Health Assistant",
@@ -50,6 +51,12 @@ const ROUTE_TITLES = {
   "/doctors": "Consult Doctor",
   "/settings": "Settings",
 };
+
+function getRouteTitle(pathname) {
+  if (ROUTE_TITLES[pathname]) return ROUTE_TITLES[pathname];
+  if (pathname.startsWith("/medicines/")) return "Medicine Details";
+  return "MedAware";
+}
 
 export function AppLayout() {
   const { user, logout } = useAuth();
@@ -65,7 +72,7 @@ export function AppLayout() {
   const notifRef = useRef(null);
   const profileRef = useRef(null);
 
-  const pageTitle = ROUTE_TITLES[location.pathname] || "MedAware";
+  const pageTitle = getRouteTitle(location.pathname);
   const todayFormatted = getTodayDisplayDate();
 
   useEffect(() => {

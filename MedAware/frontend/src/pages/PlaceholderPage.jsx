@@ -1,5 +1,5 @@
-import React from "react";
-import { Link } from "react-router-dom";
+import React, { useMemo } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Activity,
@@ -35,9 +35,9 @@ const PLACEHOLDER_CONFIG = {
   schedule: {
     title: "Medication Schedule",
     icon: CalendarClock,
-    badge: "Phase 2 Module",
+    badge: "Phase 3 Module",
     description:
-      "Configure custom daily time slots, meal-relative instructions, and WhatsApp reminder preferences in upcoming phases.",
+      "The interactive medication scheduling interface will be implemented in Phase 3, allowing you to confirm daily times, meal rules, and WhatsApp reminder preferences.",
     plannedCapabilities: [
       "Morning, afternoon, evening, and bedtime schedule builder",
       "Flexible interval rules and quiet-hours preferences",
@@ -124,6 +124,22 @@ export default function PlaceholderPage({ section }) {
   const config = PLACEHOLDER_CONFIG[section] || PLACEHOLDER_CONFIG.medicines;
   const Icon = config.icon;
   const { medicines, todayDoses, symptomReports } = useMedication();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+
+  const selectedMedicinesForScheduling = useMemo(() => {
+    if (section !== "schedule") return [];
+    const stateIds = Array.isArray(location.state?.medicineIds)
+      ? location.state.medicineIds
+      : [];
+    const queryIds = (searchParams.get("medicineIds") || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const mergedIds = Array.from(new Set([...stateIds, ...queryIds]));
+    if (mergedIds.length === 0) return [];
+    return medicines.filter((med) => mergedIds.includes(med.id));
+  }, [section, location.state, searchParams, medicines]);
 
   usePageTitle(config.title);
 
@@ -187,6 +203,43 @@ export default function PlaceholderPage({ section }) {
           </p>
         </div>
       </Card>
+
+      {section === "schedule" && selectedMedicinesForScheduling.length > 0 && (
+        <Card className="border-teal-200 bg-teal-50/40">
+          <CardHeader>
+            <div>
+              <CardTitle>Selected Medicines Queued for Scheduling</CardTitle>
+              <p className="mt-1 text-xs text-[#64748B]">
+                Passed from your My Medicines / OCR confirmation flow. Interactive time-slot confirmation will be implemented in Phase 3.
+              </p>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {selectedMedicinesForScheduling.map((med) => (
+              <div
+                key={med.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200/80 bg-white px-4 py-3"
+              >
+                <div>
+                  <p className="text-sm font-bold text-[#0F172A]">
+                    {med.name}{" "}
+                    {med.strength && (
+                      <span className="font-medium text-[#64748B]">
+                        ({med.strength})
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-[#64748B]">
+                    {med.form}
+                    {med.genericName ? ` • ${med.genericName}` : ""}
+                  </p>
+                </div>
+                <Badge variant="warning">Pending Phase 3 Schedule</Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Lightweight Demo Data Preview for relevant sections */}
       {config.previewType === "medicines" && (

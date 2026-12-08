@@ -1,15 +1,36 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { MedicationContext } from "./contexts";
+import { DEFAULT_REMINDER_PREFERENCES } from "../data/mockData";
 import {
-  createMedicineRecord,
+  addMedicine as addMedicineService,
+  archiveMedicine as archiveMedicineService,
+  clearNotificationsService,
+  confirmExtractedMedicines as confirmExtractedService,
+  createSchedule as createScheduleService,
   createSymptomRecord,
+  deleteSchedule as deleteScheduleService,
   fetchInitialDashboardState,
+  markAllNotificationsReadService,
+  markNotificationAsRead,
+  pauseSchedule as pauseScheduleService,
+  resumeSchedule as resumeScheduleService,
+  updateDoseStatus as updateDoseStatusService,
+  updateMedicine as updateMedicineService,
+  updateReminderPreferences as updateReminderPreferencesService,
+  updateSchedule as updateScheduleService,
 } from "../services/medicationService";
+import {
+  addDaysIso,
+  getDayCodeFromIso,
+  getTodayIsoInTimezone,
+  time24ToMinutes,
+} from "../utils/dateUtils";
 
 export function MedicationProvider({ children }) {
   const [medicines, setMedicines] = useState([]);
-  const [todayDoses, setTodayDoses] = useState([]);
-  const [weeklyAdherence, setWeeklyAdherence] = useState([]);
+  const [schedules, setSchedules] = useState([]);
+  const [doseLogs, setDoseLogs] = useState([]);
+  const [preferences, setPreferences] = useState(DEFAULT_REMINDER_PREFERENCES);
   const [symptomReports, setSymptomReports] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -22,8 +43,9 @@ export function MedicationProvider({ children }) {
         const data = await fetchInitialDashboardState();
         if (!active) return;
         setMedicines(data.medicines);
-        setTodayDoses(data.todayDoses);
-        setWeeklyAdherence(data.weeklyAdherence);
+        setSchedules(data.schedules);
+        setDoseLogs(data.doseLogs);
+        setPreferences(data.preferences);
         setSymptomReports(data.symptomReports);
         setNotifications(data.notifications);
       } finally {
@@ -36,34 +58,156 @@ export function MedicationProvider({ children }) {
     };
   }, []);
 
-  const markDoseTaken = useCallback((doseId) => {
-    const nowLabel = new Intl.DateTimeFormat("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date());
+  const todayIso = useMemo(
+    () => getTodayIsoInTimezone(preferences?.timezone || "Asia/Kolkata"),
+    [preferences?.timezone]
+  );
 
-    setTodayDoses((prev) =>
+  // Medicines CRUD (Phase 2)
+  const addMedicine = useCallback(async (payload) => {
+    const created = await addMedicineService(payload);
+    setMedicines((prev) => [created, ...prev]);
+    return created;
+  }, []);
+
+  const updateMedicine = useCallback(async (id, payload) => {
+    const updated = await updateMedicineService(id, payload);
+    setMedicines((prev) =>
+      prev.map((item) => (item.id === id ? updated : item))
+    );
+    setSchedules((prev) =>
+      prev.map((sch) =>
+        sch.medicineId === id
+          ? { ...sch, medicineName: updated.name, strength: updated.strength }
+          : sch
+      )
+    );
+    setDoseLogs((prev) =>
       prev.map((dose) =>
-        dose.id === doseId
-          ? { ...dose, status: "taken", takenAt: nowLabel }
+        dose.medicineId === id
+          ? {
+              ...dose,
+              medicineName: updated.name,
+              strength: updated.strength || dose.strength,
+            }
           : dose
       )
     );
+    return updated;
   }, []);
 
-  const skipDose = useCallback((doseId) => {
-    setTodayDoses((prev) =>
-      prev.map((dose) =>
-        dose.id === doseId ? { ...dose, status: "skipped", takenAt: null } : dose
-      )
+  const archiveMedicine = useCallback(async (id) => {
+    const result = await archiveMedicineService(id);
+    setMedicines(result.medicines);
+    setSchedules(result.schedules);
+    setDoseLogs((prev) =>
+      prev.filter((d) => {
+        if (d.medicineId !== id) return true;
+        return (
+          d.scheduledDate < todayIso ||
+          d.effectiveStatus === "taken" ||
+          d.effectiveStatus === "skipped" ||
+          d.effectiveStatus === "missed"
+        );
+      })
     );
+    return id;
+  }, [todayIso]);
+
+  const confirmExtractedMedicines = useCallback(async (acceptedItems) => {
+    const createdRecords = await confirmExtractedService(acceptedItems);
+    setMedicines((prev) => [...createdRecords, ...prev]);
+    return createdRecords;
   }, []);
 
-  const addMedicine = useCallback((payload) => {
-    const { medicine, dose } = createMedicineRecord(payload);
-    setMedicines((prev) => [medicine, ...prev]);
-    setTodayDoses((prev) => [...prev, dose]);
-    return medicine;
+  const getMedicineFromState = useCallback(
+    (id) => medicines.find((item) => item.id === id) || null,
+    [medicines]
+  );
+
+  // Schedules CRUD (Phase 3)
+  const createSchedule = useCallback(async (payload) => {
+    const res = await createScheduleService(payload);
+    setSchedules(res.schedules);
+    setMedicines(res.medicines);
+    setDoseLogs(res.doseLogs);
+    setNotifications(res.notifications);
+    return res.schedule;
+  }, []);
+
+  const updateSchedule = useCallback(async (id, payload) => {
+    const res = await updateScheduleService(id, payload);
+    setSchedules(res.schedules);
+    setMedicines(res.medicines);
+    setDoseLogs(res.doseLogs);
+    setNotifications(res.notifications);
+    return res.schedule;
+  }, []);
+
+  const pauseSchedule = useCallback(async (id) => {
+    const res = await pauseScheduleService(id);
+    setSchedules(res.schedules);
+    setMedicines(res.medicines);
+    setDoseLogs(res.doseLogs);
+    return res.schedule;
+  }, []);
+
+  const resumeSchedule = useCallback(async (id) => {
+    const res = await resumeScheduleService(id);
+    setSchedules(res.schedules);
+    setMedicines(res.medicines);
+    setDoseLogs(res.doseLogs);
+    return res.schedule;
+  }, []);
+
+  const deleteSchedule = useCallback(async (id) => {
+    const res = await deleteScheduleService(id);
+    setSchedules(res.schedules);
+    setMedicines(res.medicines);
+    setDoseLogs(res.doseLogs);
+    return res.deletedId;
+  }, []);
+
+  // Dose Tracking Actions (Phase 3)
+  const updateDoseStatus = useCallback(async (doseId, statusUpdate) => {
+    const res = await updateDoseStatusService(doseId, statusUpdate);
+    setDoseLogs(res.doseLogs);
+    return res.dose;
+  }, []);
+
+  const markDoseTaken = useCallback(
+    (doseId) => updateDoseStatus(doseId, { status: "taken" }),
+    [updateDoseStatus]
+  );
+
+  const skipDose = useCallback(
+    (doseId, skipReason = "Other", notes = "") =>
+      updateDoseStatus(doseId, { status: "skipped", skipReason, notes }),
+    [updateDoseStatus]
+  );
+
+  // Preferences & Notifications (Phase 3)
+  const updateReminderPreferences = useCallback(async (payload) => {
+    const res = await updateReminderPreferencesService(payload);
+    setPreferences(res.preferences);
+    setDoseLogs(res.doseLogs);
+    setNotifications(res.notifications);
+    return res.preferences;
+  }, []);
+
+  const markNotificationRead = useCallback(async (id) => {
+    const next = await markNotificationAsRead(id);
+    setNotifications(next);
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    const next = await markAllNotificationsReadService();
+    setNotifications(next);
+  }, []);
+
+  const clearNotifications = useCallback(async () => {
+    const next = await clearNotificationsService();
+    setNotifications(next);
   }, []);
 
   const addSymptomReport = useCallback((payload) => {
@@ -72,60 +216,126 @@ export function MedicationProvider({ children }) {
     return report;
   }, []);
 
-  const markAllNotificationsRead = useCallback(() => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })));
-  }, []);
+  // Derived today's doses sorted chronologically
+  const todayDoses = useMemo(() => {
+    return doseLogs
+      .filter((d) => d.scheduledDate === todayIso && d.effectiveStatus !== "cancelled")
+      .sort((a, b) => time24ToMinutes(a.scheduledTime24) - time24ToMinutes(b.scheduledTime24));
+  }, [doseLogs, todayIso]);
+
+  // Derived weekly adherence data from real doseLogs (last 7 days up to today)
+  const weeklyAdherence = useMemo(() => {
+    const days = [];
+    for (let offset = -6; offset <= 0; offset += 1) {
+      const dateIso = addDaysIso(todayIso, offset);
+      const dayLabel = getDayCodeFromIso(dateIso);
+      const dayDoses = doseLogs.filter(
+        (d) => d.scheduledDate === dateIso && d.effectiveStatus !== "cancelled"
+      );
+      const taken = dayDoses.filter((d) => d.effectiveStatus === "taken").length;
+      const missed = dayDoses.filter((d) => d.effectiveStatus === "missed").length;
+      const skipped = dayDoses.filter((d) => d.effectiveStatus === "skipped").length;
+      days.push({ day: dayLabel, date: dateIso, taken, missed, skipped });
+    }
+    return days;
+  }, [doseLogs, todayIso]);
 
   const metrics = useMemo(() => {
-    const activeMedicinesCount = medicines.filter(
-      (m) => m.status === "Active"
-    ).length;
+    const totalMedicinesCount = medicines.length;
+    const activeMedicinesCount = medicines.filter((m) => m.status === "Active").length;
+    const completedMedicinesCount = medicines.filter((m) => m.status === "Completed").length;
+    const scheduledMedicinesCount = medicines.filter((m) => m.isScheduled).length;
+    const unscheduledMedicinesCount = medicines.filter((m) => !m.isScheduled).length;
+
+    const activeSchedulesCount = schedules.filter((s) => s.status === "active").length;
+    const upcomingSchedulesCount = schedules.filter((s) => s.status === "upcoming").length;
+
     const scheduledTodayCount = todayDoses.length;
-    const takenTodayCount = todayDoses.filter(
-      (d) => d.status === "taken"
+    const takenTodayCount = todayDoses.filter((d) => d.effectiveStatus === "taken").length;
+    const skippedTodayCount = todayDoses.filter((d) => d.effectiveStatus === "skipped").length;
+    const missedTodayCount = todayDoses.filter((d) => d.effectiveStatus === "missed").length;
+    const pendingTodayCount = todayDoses.filter((d) => d.effectiveStatus === "pending").length;
+    const upcomingTodayCount = todayDoses.filter((d) => d.effectiveStatus === "upcoming").length;
+
+    const upcomingDosesTotalCount = doseLogs.filter(
+      (d) =>
+        d.scheduledDate >= todayIso &&
+        (d.effectiveStatus === "upcoming" || d.effectiveStatus === "pending")
     ).length;
-    const skippedTodayCount = todayDoses.filter(
-      (d) => d.status === "skipped"
-    ).length;
-    const completedOrSkipped = takenTodayCount + skippedTodayCount;
+
     const adherencePercentage =
       scheduledTodayCount > 0
         ? Math.round((takenTodayCount / scheduledTodayCount) * 100)
         : 0;
 
+    // Next upcoming or pending dose today or in future
     const nextUpcomingDose =
-      todayDoses.find((d) => d.status === "upcoming" || d.status === "due") ||
-      null;
+      doseLogs
+        .filter(
+          (d) =>
+            d.scheduledDate >= todayIso &&
+            (d.effectiveStatus === "pending" || d.effectiveStatus === "upcoming")
+        )
+        .sort((a, b) => {
+          if (a.scheduledDate !== b.scheduledDate) {
+            return a.scheduledDate.localeCompare(b.scheduledDate);
+          }
+          return time24ToMinutes(a.scheduledTime24) - time24ToMinutes(b.scheduledTime24);
+        })[0] || null;
 
-    const unreadNotificationsCount = notifications.filter(
-      (n) => n.unread
-    ).length;
+    const unreadNotificationsCount = notifications.filter((n) => n.unread).length;
 
     return {
+      totalMedicinesCount,
       activeMedicinesCount,
+      completedMedicinesCount,
+      scheduledMedicinesCount,
+      unscheduledMedicinesCount,
+      activeSchedulesCount,
+      upcomingSchedulesCount,
       scheduledTodayCount,
       takenTodayCount,
       skippedTodayCount,
-      completedOrSkipped,
+      missedTodayCount,
+      pendingTodayCount,
+      upcomingTodayCount,
+      upcomingDosesTotalCount,
       adherencePercentage,
       nextUpcomingDose,
       unreadNotificationsCount,
     };
-  }, [medicines, todayDoses, notifications]);
+  }, [medicines, schedules, todayDoses, doseLogs, notifications, todayIso]);
 
   const value = {
     medicines,
+    schedules,
+    doseLogs,
     todayDoses,
     weeklyAdherence,
+    preferences,
     symptomReports,
     notifications,
+    todayIso,
     isLoading,
     metrics,
     markDoseTaken,
     skipDose,
+    updateDoseStatus,
     addMedicine,
-    addSymptomReport,
+    updateMedicine,
+    archiveMedicine,
+    confirmExtractedMedicines,
+    getMedicineFromState,
+    createSchedule,
+    updateSchedule,
+    pauseSchedule,
+    resumeSchedule,
+    deleteSchedule,
+    updateReminderPreferences,
+    markNotificationRead,
     markAllNotificationsRead,
+    clearNotifications,
+    addSymptomReport,
   };
 
   return (

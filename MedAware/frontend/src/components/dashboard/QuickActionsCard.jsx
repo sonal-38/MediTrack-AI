@@ -21,7 +21,7 @@ export function QuickActionsCard({ onAddMedicine, onReportSymptom, onScanBill })
     },
     {
       label: "Scan Medical Bill",
-      description: "Extract medicine list (Preview)",
+      description: "Upload bill & extract medicines",
       icon: FileScan,
       iconClass: "bg-sky-50 text-sky-600",
       onClick: onScanBill,

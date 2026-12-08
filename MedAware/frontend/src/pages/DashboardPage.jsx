@@ -1,6 +1,7 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Calendar, FileScan, Plus } from "lucide-react";
+import { Calendar, Plus } from "lucide-react";
 import { AdherenceChart } from "../components/dashboard/AdherenceChart";
 import { AddMedicineModal } from "../components/dashboard/AddMedicineModal";
 import { AssistantShortcutCard } from "../components/dashboard/AssistantShortcutCard";
@@ -10,7 +11,7 @@ import { RecentSymptomsCard } from "../components/dashboard/RecentSymptomsCard";
 import { ReportSymptomModal } from "../components/dashboard/ReportSymptomModal";
 import { SummaryCards } from "../components/dashboard/SummaryCards";
 import { UpcomingMedicationCard } from "../components/dashboard/UpcomingMedicationCard";
-import { Badge, Button, CardSkeleton, Modal } from "../components/ui";
+import { Badge, Button, CardSkeleton } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -18,6 +19,7 @@ import { getTodayDisplayDate } from "../utils/dateUtils";
 
 export default function DashboardPage() {
   usePageTitle("Overview");
+  const navigate = useNavigate();
   const { user } = useAuth();
   const {
     medicines,
@@ -34,7 +36,6 @@ export default function DashboardPage() {
 
   const [addMedicineOpen, setAddMedicineOpen] = useState(false);
   const [reportSymptomOpen, setReportSymptomOpen] = useState(false);
-  const [scanBillOpen, setScanBillOpen] = useState(false);
 
   const firstName = user?.firstName || "Alex";
   const currentDate = getTodayDisplayDate();
@@ -124,7 +125,7 @@ export default function DashboardPage() {
           <QuickActionsCard
             onAddMedicine={() => setAddMedicineOpen(true)}
             onReportSymptom={() => setReportSymptomOpen(true)}
-            onScanBill={() => setScanBillOpen(true)}
+            onScanBill={() => navigate("/medicines/scan")}
           />
 
           <AssistantShortcutCard
@@ -151,41 +152,6 @@ export default function DashboardPage() {
         medicines={medicines}
         onSubmit={addSymptomReport}
       />
-
-      <Modal
-        isOpen={scanBillOpen}
-        onClose={() => setScanBillOpen(false)}
-        title="Scan Medical Bill (Coming in Phase 2)"
-        description="Automated bill & prescription extraction will connect to the Flask + AI pipeline."
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setScanBillOpen(false)}>
-              Close
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setScanBillOpen(false);
-                setAddMedicineOpen(true);
-              }}
-            >
-              Add Manually Instead
-            </Button>
-          </>
-        }
-      >
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-[#0D9488]">
-            <FileScan className="h-6 w-6" />
-          </div>
-          <p className="text-sm font-semibold text-[#0F172A]">
-            Placeholder Feature Preview
-          </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
-            In the next phase, uploading a pharmacy bill will extract medicine names, strengths, and quantities for your review before saving.
-          </p>
-        </div>
-      </Modal>
     </motion.div>
   );
 }

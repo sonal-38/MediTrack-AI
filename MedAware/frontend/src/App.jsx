@@ -9,8 +9,11 @@ import DashboardPage from "./pages/DashboardPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
+import MedicineDetailsPage from "./pages/MedicineDetailsPage";
+import MyMedicinesPage from "./pages/MyMedicinesPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import RegisterPage from "./pages/RegisterPage";
+import ScanMedicalBillPage from "./pages/ScanMedicalBillPage";
 
 export default function App() {
   return (
@@ -48,10 +51,9 @@ export default function App() {
               }
             >
               <Route path="/dashboard" element={<DashboardPage />} />
-              <Route
-                path="/medicines"
-                element={<PlaceholderPage section="medicines" />}
-              />
+              <Route path="/medicines" element={<MyMedicinesPage />} />
+              <Route path="/medicines/scan" element={<ScanMedicalBillPage />} />
+              <Route path="/medicines/:id" element={<MedicineDetailsPage />} />
               <Route
                 path="/schedule"
                 element={<PlaceholderPage section="schedule" />}
