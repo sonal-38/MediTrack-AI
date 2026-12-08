@@ -1,5 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
 import {
   Bar,
   BarChart,
@@ -11,12 +12,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ArrowLeft, Printer, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Download, Printer, ShieldAlert } from "lucide-react";
 import { BrandLogo } from "../assets/HealthcareIllustrations";
 import { Badge, Button, Card } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { downloadDoctorReportPdf } from "../services/pdfExportService";
 import {
   buildReportSnapshot,
   getGeneratedReportById,
@@ -83,8 +85,22 @@ export default function ReportPreviewPage() {
     preferences,
   ]);
 
+  const [isExporting, setIsExporting] = useState(false);
+
   const has = (sectionId) => report.selectedSections.includes(sectionId);
   const showMedTable = has("currentMedications") || has("medicationSchedules");
+
+  const handleDownloadPdf = () => {
+    setIsExporting(true);
+    try {
+      const filename = downloadDoctorReportPdf(report);
+      toast.success(`Downloaded ${filename}`);
+    } catch {
+      toast.error("Unable to generate PDF in browser.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   return (
     <div className="space-y-5 pb-10">
@@ -108,6 +124,15 @@ export default function ReportPreviewPage() {
             onClick={() => window.print()}
           >
             Print Report
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            isLoading={isExporting}
+            leftIcon={<Download className="h-4 w-4" />}
+            onClick={handleDownloadPdf}
+          >
+            Download PDF
           </Button>
         </div>
       </div>
