@@ -1,4 +1,8 @@
 import { addDaysIso, getTodayIsoDate } from "../utils/dateUtils";
+import {
+  extractFollowUpDetails,
+  extractStructuredSymptoms,
+} from "./symptomExtractionService";
 
 /**
  * In-memory conversation & mock chatbot service.
@@ -98,7 +102,39 @@ function cancellableDelay(ms, signal) {
   });
 }
 
-function generateMockAssistantResponse(userMessage, contextData = {}) {
+function buildFollowUpPrompt(symptoms) {
+  const missingSeverity = symptoms.some((s) => !s.severity);
+  const missingTime = symptoms.some((s) => !s.onset && !s.duration);
+
+  if (missingSeverity && missingTime) {
+    return "To help keep your symptom log accurate, could you share how severe it feels (**mild**, **moderate**, or **severe**) and roughly **when it started or how long it has lasted**?";
+  }
+  if (missingSeverity) {
+    return "Would you describe the severity as **mild**, **moderate**, or **severe**?";
+  }
+  if (missingTime) {
+    return "Roughly **when did this start** or **how long has it lasted**?";
+  }
+  return "You can review the extracted summary card below to confirm or edit these details.";
+}
+
+function findLatestDraftMessageInConv(conversation) {
+  if (!conversation?.messages) return null;
+  for (let i = conversation.messages.length - 1; i >= 0; i -= 1) {
+    const m = conversation.messages[i];
+    if (m.extractedDraft && m.extractedDraft.status !== "discarded") {
+      return m;
+    }
+  }
+  return null;
+}
+
+function generateMockAssistantResponse(
+  userMessage,
+  contextData = {},
+  conversation = null,
+  userMessageId = null
+) {
   const text = String(userMessage || "").trim();
   const lower = text.toLowerCase();
   const {
@@ -110,6 +146,105 @@ function generateMockAssistantResponse(userMessage, contextData = {}) {
   } = contextData;
 
   const activeMeds = medicines.filter((m) => m.status === "Active");
+
+  // 0. Structured symptom extraction & follow-up handling
+  const extraction = extractStructuredSymptoms(text);
+  const latestDraftMsg = findLatestDraftMessageInConv(conversation);
+  const followUp = extractFollowUpDetails(text);
+
+  if (extraction.symptoms.length > 0) {
+    // Check if we are updating an existing draft in the same conversation for overlapping symptoms
+    const existingKeys = new Set(
+      (latestDraftMsg?.extractedDraft?.symptoms || []).map((s) => s.key)
+    );
+    const hasOverlap =
+      latestDraftMsg &&
+      extraction.symptoms.some((s) => existingKeys.has(s.key));
+
+    let draftPayload;
+    if (hasOverlap) {
+      const mergedSymptoms = latestDraftMsg.extractedDraft.symptoms.map((prevSym) => {
+        const incoming = extraction.symptoms.find((s) => s.key === prevSym.key);
+        if (!incoming) return prevSym;
+        return {
+          ...prevSym,
+          severity: incoming.severity || prevSym.severity,
+          onset: incoming.onset || prevSym.onset,
+          duration: incoming.duration || prevSym.duration,
+        };
+      });
+      // Add any newly mentioned symptoms in the same message without duplicating existing ones
+      extraction.symptoms.forEach((inc) => {
+        if (!existingKeys.has(inc.key)) mergedSymptoms.push(inc);
+      });
+
+      draftPayload = {
+        ...latestDraftMsg.extractedDraft,
+        symptoms: mergedSymptoms,
+        updatedFromMessageId: userMessageId,
+      };
+    } else {
+      draftPayload = {
+        id: `draft-${Date.now()}`,
+        conversationId: conversation?.id,
+        sourceMessageId: userMessageId,
+        originalDescription: text,
+        symptoms: extraction.symptoms,
+        status: "draft",
+      };
+    }
+
+    const symptomNames = draftPayload.symptoms.map((s) => `**${s.name}**`).join(", ");
+    const stillNeedsFollowUp = draftPayload.symptoms.some(
+      (s) => !s.severity || (!s.onset && !s.duration)
+    );
+    const followUpLine = stillNeedsFollowUp
+      ? `\n\n${buildFollowUpPrompt(draftPayload.symptoms)}`
+      : "\n\nPlease review the structured symptom summary below and click **Confirm Symptoms** or **Edit Details**.";
+
+    return {
+      content: `I have noted ${symptomNames} as a draft symptom entry from your message.${followUpLine}\n\n*Simulated Demo Response: Informational support only — consult a qualified healthcare professional for medical evaluation.*`,
+      urgentGuidance: extraction.urgentGuidance,
+      extractedDraft: draftPayload,
+      mergedIntoMessageId: hasOverlap ? latestDraftMsg.id : null,
+    };
+  }
+
+  // Handle pure follow-up answers (e.g., "It is moderate and started yesterday")
+  if (
+    latestDraftMsg &&
+    (followUp.severity || followUp.onset || followUp.duration) &&
+    !lower.includes("medication") &&
+    !lower.includes("schedule") &&
+    !lower.includes("adherence")
+  ) {
+    const updatedSymptoms = latestDraftMsg.extractedDraft.symptoms.map((sym) => ({
+      ...sym,
+      severity: followUp.severity || sym.severity,
+      onset: followUp.onset || sym.onset,
+      duration: followUp.duration || sym.duration,
+    }));
+
+    const updatedDraft = {
+      ...latestDraftMsg.extractedDraft,
+      symptoms: updatedSymptoms,
+      updatedFromMessageId: userMessageId,
+    };
+
+    const stillMissing = updatedSymptoms.some(
+      (s) => !s.severity || (!s.onset && !s.duration)
+    );
+
+    return {
+      content: `Thank you — I updated your existing symptom entry without creating a duplicate.${
+        stillMissing
+          ? `\n\n${buildFollowUpPrompt(updatedSymptoms)}`
+          : "\n\nEverything looks structured below. Click **Confirm Symptoms** when ready."
+      }\n\n*Simulated Demo Response.*`,
+      extractedDraft: updatedDraft,
+      mergedIntoMessageId: latestDraftMsg.id,
+    };
+  }
 
   // 1. Current medications inquiry
   if (
@@ -361,7 +496,28 @@ export async function sendMessage(
   const currentConv = conversationsStore.find((c) => c.id === targetConv.id);
   const generated = customAssistantBuilder
     ? await customAssistantBuilder(trimmed, currentConv, userMessage, contextData)
-    : generateMockAssistantResponse(trimmed, contextData);
+    : generateMockAssistantResponse(
+        trimmed,
+        contextData,
+        currentConv,
+        userMessage.id
+      );
+
+  if (generated.mergedIntoMessageId && generated.extractedDraft) {
+    // Update the previous draft in place so repeated mentions / follow-ups never duplicate
+    conversationsStore = conversationsStore.map((c) =>
+      c.id === targetConv.id
+        ? {
+            ...c,
+            messages: c.messages.map((m) =>
+              m.id === generated.mergedIntoMessageId
+                ? { ...m, extractedDraft: generated.extractedDraft }
+                : m
+            ),
+          }
+        : c
+    );
+  }
 
   const assistantMessage = {
     id: `msg-a-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -369,7 +525,7 @@ export async function sendMessage(
     role: "assistant",
     content: generated.content,
     urgentGuidance: generated.urgentGuidance || null,
-    extractedDraft: generated.extractedDraft || null,
+    extractedDraft: generated.mergedIntoMessageId ? null : generated.extractedDraft || null,
     associations: generated.associations || null,
     noAssociationMessage: generated.noAssociationMessage || null,
     timestamp: new Date().toISOString(),
@@ -455,7 +611,12 @@ export async function retryMessage(
         precedingUser,
         contextData
       )
-    : generateMockAssistantResponse(precedingUser.content, contextData);
+    : generateMockAssistantResponse(
+        precedingUser.content,
+        contextData,
+        latestConv,
+        precedingUser.id
+      );
 
   const assistantMessage = {
     id: `msg-a-${Date.now()}`,

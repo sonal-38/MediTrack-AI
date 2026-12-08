@@ -12,6 +12,7 @@ import { ChatComposer } from "../components/assistant/ChatComposer";
 import { ChatMessageBubble } from "../components/assistant/ChatMessageBubble";
 import { ConversationSidebar } from "../components/assistant/ConversationSidebar";
 import { MedicationContextPanel } from "../components/assistant/MedicationContextPanel";
+import { SymptomExtractionCard } from "../components/assistant/SymptomExtractionCard";
 import { Badge, Button, ConfirmDialog } from "../components/ui";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -22,6 +23,7 @@ import {
   renameConversation,
   retryMessage,
   sendMessage,
+  updateConversationMessageMetadata,
 } from "../services/chatbotService";
 
 const STARTER_PROMPTS = [
@@ -176,6 +178,53 @@ export default function AssistantPage() {
     }
   };
 
+  const handleConfirmDraft = async (draftId) => {
+    if (!activeConversation) return;
+    const msg = activeConversation.messages.find(
+      (m) => m.extractedDraft?.id === draftId
+    );
+    if (!msg) return;
+    updateConversationMessageMetadata(activeConversation.id, msg.id, (m) => ({
+      ...m,
+      extractedDraft: { ...m.extractedDraft, status: "confirmed" },
+    }));
+    setConversations(await getConversations());
+    toast.success("Symptom details confirmed.");
+  };
+
+  const handleDiscardDraft = async (draftId) => {
+    if (!activeConversation) return;
+    const msg = activeConversation.messages.find(
+      (m) => m.extractedDraft?.id === draftId
+    );
+    if (!msg) return;
+    updateConversationMessageMetadata(activeConversation.id, msg.id, (m) => ({
+      ...m,
+      extractedDraft: { ...m.extractedDraft, status: "discarded" },
+    }));
+    setConversations(await getConversations());
+    toast("Symptom draft discarded.");
+  };
+
+  const handleUpdateDraftSymptom = async (draftId, idx, updatedFields) => {
+    if (!activeConversation) return;
+    const msg = activeConversation.messages.find(
+      (m) => m.extractedDraft?.id === draftId
+    );
+    if (!msg) return;
+    updateConversationMessageMetadata(activeConversation.id, msg.id, (m) => ({
+      ...m,
+      extractedDraft: {
+        ...m.extractedDraft,
+        symptoms: m.extractedDraft.symptoms.map((sym, i) =>
+          i === idx ? { ...sym, ...updatedFields } : sym
+        ),
+      },
+    }));
+    setConversations(await getConversations());
+    toast.success("Symptom details updated.");
+  };
+
   const displayedMessages = useMemo(() => {
     const base = activeConversation?.messages || [];
     if (
@@ -284,6 +333,16 @@ export default function AssistantPage() {
                   key={msg.id}
                   message={msg}
                   onRetry={handleRetryMessage}
+                  extraContent={
+                    msg.extractedDraft ? (
+                      <SymptomExtractionCard
+                        draft={msg.extractedDraft}
+                        onConfirm={handleConfirmDraft}
+                        onDiscard={handleDiscardDraft}
+                        onUpdateSymptom={handleUpdateDraftSymptom}
+                      />
+                    ) : null
+                  }
                 />
               ))}
 
