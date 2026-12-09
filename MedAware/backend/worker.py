@@ -10,6 +10,7 @@ import os
 from app import create_app
 from app.jobs.medication_jobs import (
     create_medication_scheduler,
+    run_reminder_dispatch_job,
     run_rolling_generation_job,
     run_status_reconciliation_job,
 )
@@ -27,6 +28,7 @@ def main() -> None:
     logger.info("Starting MedGuardian AI medication background worker...")
     run_status_reconciliation_job(app)
     run_rolling_generation_job(app)
+    run_reminder_dispatch_job(app)
     scheduler = create_medication_scheduler(app, blocking=True)
     try:
         scheduler.start()

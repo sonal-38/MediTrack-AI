@@ -12,12 +12,14 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.schedulers.blocking import BlockingScheduler
 from flask import Flask
 
+from app.repositories.notification_repository import create_system_notification
 from app.repositories.schedule_repository import serialize_schedule_row
 from app.services.dose_generation_service import (
     DEFAULT_ROLLING_WINDOW_DAYS,
     generate_doses_for_schedule,
     resolve_timezone,
 )
+from app.services.reminder_dispatch_service import dispatch_due_medication_reminders
 from app.services.supabase_service import create_service_role_supabase_client
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,25 @@ def reconcile_all_overdue_statuses(
         )
         pending_rows = getattr(pending_resp, "data", None) or []
         missed_rows = getattr(missed_resp, "data", None) or []
+        for row in missed_rows:
+            uid = row.get("user_id")
+            dose_id = row.get("id")
+            if uid and dose_id:
+                med_label = row.get("medicine_name_snapshot") or "Medication"
+                create_system_notification(
+                    worker_client,
+                    user_id=str(uid),
+                    title="Unconfirmed Dose",
+                    message=(
+                        f"{med_label} was not confirmed within the grace window. "
+                        "If you took it or skipped it, you can update the status in Today's Timeline."
+                    ),
+                    notification_type="missed_dose",
+                    related_entity_type="dose_record",
+                    related_entity_id=str(dose_id),
+                    action_url="/dashboard",
+                    idempotency_key=f"missed:{dose_id}",
+                )
         return {
             "pending_updated": len(pending_rows),
             "missed_updated": len(missed_rows),
@@ -178,22 +199,53 @@ def run_rolling_generation_job(app: Flask) -> None:
         logger.exception("Rolling dose generation job failed")
 
 
+def run_reminder_dispatch_job(app: Flask) -> None:
+    """APScheduler job wrapper for grouped website and WhatsApp medication reminders."""
+    try:
+        counts = dispatch_due_medication_reminders(app)
+        logger.info(
+            "Reminder dispatch complete: batches=%s whatsapp=%s website=%s failed=%s",
+            counts["batches_created"],
+            counts["whatsapp_sent"],
+            counts["website_notified"],
+            counts["failed"],
+        )
+    except Exception:
+        logger.exception("Reminder dispatch job failed")
+
+
 def create_medication_scheduler(
     app: Flask,
     *,
     blocking: bool = True,
     status_interval_seconds: int = 60,
     generation_interval_minutes: int = 60,
+    reminder_interval_seconds: Optional[int] = None,
 ):
     """Build a restart-safe APScheduler instance without starting it inside web workers."""
     scheduler_cls = BlockingScheduler if blocking else BackgroundScheduler
     scheduler = scheduler_cls(timezone="UTC")
+    effective_reminder_interval = int(
+        reminder_interval_seconds
+        or app.config.get("REMINDER_CHECK_INTERVAL_SECONDS")
+        or 60
+    )
     scheduler.add_job(
         run_status_reconciliation_job,
         trigger="interval",
         seconds=max(15, int(status_interval_seconds)),
         args=[app],
         id="reconcile_medication_dose_statuses",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+    scheduler.add_job(
+        run_reminder_dispatch_job,
+        trigger="interval",
+        seconds=max(15, effective_reminder_interval),
+        args=[app],
+        id="dispatch_medication_reminders",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

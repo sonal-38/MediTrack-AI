@@ -104,7 +104,7 @@ def test_apscheduler_jobs_reconcile_idempotently_and_never_start_in_flask() -> N
     app = create_app("testing")
     scheduler = create_medication_scheduler(app, blocking=False)
     jobs = scheduler.get_jobs()
-    assert len(jobs) == 2
+    assert len(jobs) == 3
     assert all(j.coalesce is True and j.max_instances == 1 for j in jobs)
 
     # Simulate mock worker Supabase client for status reconciliation
