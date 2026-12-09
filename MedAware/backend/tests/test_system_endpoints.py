@@ -64,7 +64,7 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
     assert spec["info"]["title"] == "MedGuardian AI API"
     assert spec["info"]["version"] == "1.0.0"
     assert "BearerAuth" in spec["securityDefinitions"]
-    assert len(spec["tags"]) == 14
+    assert len(spec["tags"]) == 15
     assert sorted(spec["paths"].keys()) == [
         "/",
         "/api/v1/adherence/by-medicine",
@@ -73,6 +73,10 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
         "/api/v1/adherence/summary",
         "/api/v1/adherence/weekly",
         "/api/v1/auth/me",
+        "/api/v1/documents",
+        "/api/v1/documents/upload",
+        "/api/v1/documents/{document_id}",
+        "/api/v1/documents/{document_id}/preview",
         "/api/v1/doses/history",
         "/api/v1/doses/today",
         "/api/v1/doses/upcoming",
@@ -87,6 +91,11 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
         "/api/v1/medicines/{medicine_id}",
         "/api/v1/medicines/{medicine_id}/archive",
         "/api/v1/medicines/{medicine_id}/restore",
+        "/api/v1/ocr/extract/{document_id}",
+        "/api/v1/ocr/extractions/{extraction_id}",
+        "/api/v1/ocr/extractions/{extraction_id}/confirm",
+        "/api/v1/ocr/extractions/{extraction_id}/retry",
+        "/api/v1/ocr/extractions/{extraction_id}/review",
         "/api/v1/profile",
         "/api/v1/ready",
         "/api/v1/schedules",
