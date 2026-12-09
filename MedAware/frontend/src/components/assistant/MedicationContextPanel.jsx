@@ -18,7 +18,9 @@ export function MedicationContextPanel({
 }) {
   if (!isOpen) return null;
 
-  const activeMedicines = medicines.filter((m) => m.status === "Active");
+  const activeMedicines = medicines.filter(
+    (m) => String(m.status || "").toLowerCase() === "active"
+  );
 
   return (
     <aside className="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-slate-200/80 bg-white flex flex-col shrink-0 max-h-96 lg:max-h-none overflow-y-auto scrollbar-thin">

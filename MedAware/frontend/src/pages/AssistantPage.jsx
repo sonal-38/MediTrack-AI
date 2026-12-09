@@ -21,19 +21,19 @@ import { usePageTitle } from "../hooks/usePageTitle";
 import {
   createConversation,
   deleteConversation,
+  getConversationById,
   getConversations,
   renameConversation,
   retryMessage,
   sendMessage,
-  updateConversationMessageMetadata,
 } from "../services/chatbotService";
 
 const STARTER_PROMPTS = [
   "I am experiencing a headache.",
   "I feel dizzy after taking my medicine.",
-  "I have been feeling nauseous.",
-  "Show my current medications.",
-  "Show my medication adherence.",
+  "What side effects are documented for my medicines?",
+  "Show my recent symptoms.",
+  "I am feeling better today.",
 ];
 
 export default function AssistantPage() {
@@ -53,6 +53,7 @@ export default function AssistantPage() {
   } = useMedication();
 
   const [conversations, setConversations] = useState([]);
+  const [activeConversationDetail, setActiveConversationDetail] = useState(null);
   const [activeConversationId, setActiveConversationId] = useState(() => {
     return (
       location.state?.conversationId ||
@@ -71,19 +72,41 @@ export default function AssistantPage() {
 
   useEffect(() => {
     let active = true;
-    getConversations().then((list) => {
-      if (active) setConversations(list);
-    });
+    getConversations()
+      .then((list) => {
+        if (active) setConversations(list);
+      })
+      .catch(() => {
+        if (active) setConversations([]);
+      });
     return () => {
       active = false;
       abortControllerRef.current?.abort();
     };
   }, []);
 
-  const activeConversation = useMemo(
-    () => conversations.find((c) => c.id === activeConversationId) || null,
-    [conversations, activeConversationId]
-  );
+  useEffect(() => {
+    if (!activeConversationId) return undefined;
+    let active = true;
+    getConversationById(activeConversationId)
+      .then((detail) => {
+        if (active && detail) {
+          setActiveConversationDetail(detail);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeConversationId]);
+
+  const activeConversation = useMemo(() => {
+    if (!activeConversationId) return null;
+    if (activeConversationDetail?.id === activeConversationId) {
+      return activeConversationDetail;
+    }
+    return conversations.find((c) => c.id === activeConversationId) || null;
+  }, [conversations, activeConversationDetail, activeConversationId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -103,11 +126,15 @@ export default function AssistantPage() {
   const handleNewConversation = () => {
     if (isGenerating) return;
     setActiveConversationId(null);
+    setActiveConversationDetail(null);
   };
 
   const handleRenameConversation = async (convId, newTitle) => {
     await renameConversation(convId, newTitle);
     setConversations(await getConversations());
+    if (activeConversationDetail?.id === convId) {
+      setActiveConversationDetail((prev) => (prev ? { ...prev, title: newTitle } : prev));
+    }
     toast.success("Conversation renamed.");
   };
 
@@ -117,8 +144,9 @@ export default function AssistantPage() {
     setConversations(await getConversations());
     if (activeConversationId === deleteTarget.id) {
       setActiveConversationId(null);
+      setActiveConversationDetail(null);
     }
-    toast.success("Conversation deleted.");
+    toast.success("Conversation deleted. Confirmed symptom history preserved.");
     setDeleteTarget(null);
   };
 
@@ -134,6 +162,7 @@ export default function AssistantPage() {
       targetId = created.id;
       setConversations(await getConversations());
       setActiveConversationId(targetId);
+      setActiveConversationDetail(created);
     }
 
     setPendingUserPreview({
@@ -149,32 +178,18 @@ export default function AssistantPage() {
       const result = await sendMessage(targetId, text, contextData, {
         signal: controller.signal,
       });
-      // Automatically sync any extracted/merged symptom draft into shared symptom history
-      const activeDraft =
-        result?.assistantMessage?.extractedDraft ||
-        result?.conversation?.messages?.find(
-          (m) => m.extractedDraft?.updatedFromMessageId === result?.userMessage?.id
-        )?.extractedDraft;
-      if (activeDraft && !result.aborted) {
-        const assocMsg =
-          result?.assistantMessage?.associations ||
-          result?.conversation?.messages?.find(
-            (m) => m.extractedDraft?.id === activeDraft.id
-          )?.associations ||
-          [];
-        syncExtractedSymptoms({
-          conversationId: targetId,
-          sourceMessageId: activeDraft.sourceMessageId || result.userMessage.id,
-          draftGroupId: activeDraft.id,
-          originalDescription: activeDraft.originalDescription || text,
-          symptoms: activeDraft.symptoms,
-          associations: assocMsg,
-        });
+      if (result?.detectedSymptoms?.length > 0) {
+        await syncExtractedSymptoms();
       }
-      setConversations(await getConversations());
+      const [updatedList, updatedDetail] = await Promise.all([
+        getConversations(),
+        getConversationById(targetId),
+      ]);
+      setConversations(updatedList);
+      if (updatedDetail) setActiveConversationDetail(updatedDetail);
     } catch (err) {
-      if (err.name !== "AbortError") {
-        toast.error("Unable to generate simulated response.");
+      if (err.name !== "AbortError" && err.code !== "ERR_CANCELED") {
+        toast.error(err?.message || "Unable to generate AI assistant response.");
       }
     } finally {
       setPendingUserPreview(null);
@@ -189,20 +204,23 @@ export default function AssistantPage() {
 
   const handleRetryMessage = async (failedMsg) => {
     if (!activeConversation || isGenerating) return;
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
     setIsGenerating(true);
 
     try {
-      await retryMessage(activeConversation.id, failedMsg.id, contextData, {
-        signal: controller.signal,
-      });
-      setConversations(await getConversations());
-    } catch {
-      toast.error("Unable to retry message.");
+      const result = await retryMessage(failedMsg.id);
+      if (result?.detectedSymptoms?.length > 0) {
+        await syncExtractedSymptoms();
+      }
+      const [updatedList, updatedDetail] = await Promise.all([
+        getConversations(),
+        getConversationById(activeConversation.id),
+      ]);
+      setConversations(updatedList);
+      if (updatedDetail) setActiveConversationDetail(updatedDetail);
+    } catch (err) {
+      toast.error(err?.message || "Unable to retry message.");
     } finally {
       setIsGenerating(false);
-      abortControllerRef.current = null;
     }
   };
 
@@ -212,13 +230,32 @@ export default function AssistantPage() {
       (m) => m.extractedDraft?.id === draftId
     );
     if (!msg) return;
-    updateConversationMessageMetadata(activeConversation.id, msg.id, (m) => ({
-      ...m,
-      extractedDraft: { ...m.extractedDraft, status: "confirmed" },
-    }));
-    confirmExtractedSymptomGroup(draftId);
-    setConversations(await getConversations());
-    toast.success("Symptoms confirmed and saved to Symptom History.");
+    const symptomIds = (msg.extractedDraft?.symptoms || [])
+      .map((s) => s.id)
+      .filter(Boolean);
+    if (symptomIds.length === 0) return;
+
+    try {
+      await confirmExtractedSymptomGroup(symptomIds);
+      setActiveConversationDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === msg.id
+                  ? {
+                      ...m,
+                      extractedDraft: { ...m.extractedDraft, status: "confirmed" },
+                    }
+                  : m
+              ),
+            }
+          : prev
+      );
+      toast.success("Symptoms confirmed and saved to Symptom History.");
+    } catch (err) {
+      toast.error(err?.message || "Unable to confirm symptom draft.");
+    }
   };
 
   const handleDiscardDraft = async (draftId) => {
@@ -227,13 +264,32 @@ export default function AssistantPage() {
       (m) => m.extractedDraft?.id === draftId
     );
     if (!msg) return;
-    updateConversationMessageMetadata(activeConversation.id, msg.id, (m) => ({
-      ...m,
-      extractedDraft: { ...m.extractedDraft, status: "discarded" },
-    }));
-    discardExtractedSymptomGroup(draftId);
-    setConversations(await getConversations());
-    toast("Symptom draft discarded.");
+    const symptomIds = (msg.extractedDraft?.symptoms || [])
+      .map((s) => s.id)
+      .filter(Boolean);
+    if (symptomIds.length === 0) return;
+
+    try {
+      await discardExtractedSymptomGroup(symptomIds);
+      setActiveConversationDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === msg.id
+                  ? {
+                      ...m,
+                      extractedDraft: { ...m.extractedDraft, status: "discarded" },
+                    }
+                  : m
+              ),
+            }
+          : prev
+      );
+      toast("Symptom draft discarded.");
+    } catch (err) {
+      toast.error(err?.message || "Unable to discard symptom draft.");
+    }
   };
 
   const handleUpdateDraftSymptom = async (draftId, idx, updatedFields) => {
@@ -243,24 +299,43 @@ export default function AssistantPage() {
     );
     if (!msg) return;
     const targetSym = msg.extractedDraft.symptoms[idx];
-    updateConversationMessageMetadata(activeConversation.id, msg.id, (m) => ({
-      ...m,
-      extractedDraft: {
-        ...m.extractedDraft,
-        symptoms: m.extractedDraft.symptoms.map((sym, i) =>
-          i === idx ? { ...sym, ...updatedFields } : sym
-        ),
-      },
-    }));
-    if (targetSym) {
-      updateExtractedSymptomDraft(
-        draftId,
-        targetSym.key || targetSym.name,
-        updatedFields
+    if (!targetSym?.id) return;
+
+    try {
+      await updateExtractedSymptomDraft(
+        targetSym.id,
+        targetSym.name,
+        {
+          symptomName: updatedFields.name,
+          severity: updatedFields.severity || "unknown",
+          onset: updatedFields.onset,
+          duration: updatedFields.duration,
+        }
       );
+      setActiveConversationDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === msg.id
+                  ? {
+                      ...m,
+                      extractedDraft: {
+                        ...m.extractedDraft,
+                        symptoms: m.extractedDraft.symptoms.map((sym, i) =>
+                          i === idx ? { ...sym, ...updatedFields } : sym
+                        ),
+                      },
+                    }
+                  : m
+              ),
+            }
+          : prev
+      );
+      toast.success("Symptom details updated.");
+    } catch (err) {
+      toast.error(err?.message || "Unable to update symptom details.");
     }
-    setConversations(await getConversations());
-    toast.success("Symptom details updated.");
   };
 
   const displayedMessages = useMemo(() => {
