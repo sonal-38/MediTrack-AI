@@ -131,3 +131,40 @@ def match_user_symptoms_with_medicines(
         "dataset_version": "4.1",
         "disclaimer": MEDICAL_DISCLAIMER,
     }
+
+
+def build_medication_association_cards(sider_result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Build deterministic medication association cards directly from validated SIDER results."""
+    cards: List[Dict[str, Any]] = []
+    source = sider_result.get("source") or "SIDER"
+    version = sider_result.get("dataset_version") or "4.1"
+
+    for sym_entry in sider_result.get("symptoms") or []:
+        side_effect_name = sym_entry.get("name") or sym_entry.get("input") or ""
+        for assoc in sym_entry.get("associated_medicines") or []:
+            freq_list = assoc.get("frequency_evidence") or []
+            primary_freq = freq_list[0] if freq_list else None
+            freq_label = (
+                primary_freq.get("frequency_category")
+                or primary_freq.get("frequency_display")
+                or "Frequency unknown"
+                if primary_freq
+                else "Frequency unknown"
+            )
+            cards.append(
+                {
+                    "medicine_id": assoc.get("medicine_id"),
+                    "medicine_name": assoc.get("medicine_name"),
+                    "strength": assoc.get("strength"),
+                    "catalog_drug_id": assoc.get("catalog_drug_id"),
+                    "catalog_drug_name": assoc.get("catalog_drug_name"),
+                    "side_effect": side_effect_name,
+                    "frequency": freq_label,
+                    "frequency_available": bool(assoc.get("frequency_available")),
+                    "frequency_evidence": freq_list,
+                    "source": source,
+                    "dataset_version": version,
+                    "association_status": "Possible documented association",
+                }
+            )
+    return cards
