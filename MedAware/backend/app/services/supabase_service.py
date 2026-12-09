@@ -77,6 +77,24 @@ def create_user_supabase_client(access_token: str) -> Client:
     return create_client(url, client_key, options=options)
 
 
+def create_service_role_supabase_client() -> Client:
+    """Create a privileged Supabase client for background worker jobs ONLY.
+
+    NEVER call this from request-handling routes or routine user CRUD.
+    Requires SUPABASE_ENABLED=true, SUPABASE_URL, and SUPABASE_SECRET_KEY.
+    """
+    enabled = bool(current_app.config.get("SUPABASE_ENABLED", False))
+    url = str(current_app.config.get("SUPABASE_URL", "")).strip().rstrip("/")
+    secret_key = str(current_app.config.get("SUPABASE_SECRET_KEY", "")).strip()
+    if not enabled or not url or not url.startswith(("https://", "http://")) or not secret_key:
+        raise ServiceUnavailableException(
+            message="Background worker Supabase secret key is not configured",
+            code="SUPABASE_WORKER_NOT_CONFIGURED",
+        )
+    options = ClientOptions(auto_refresh_token=False, persist_session=False)
+    return create_client(url, secret_key, options=options)
+
+
 def execute_supabase_operation(operation: Callable[[], T]) -> T:
     """Execute a Supabase client operation and map upstream errors safely."""
     try:

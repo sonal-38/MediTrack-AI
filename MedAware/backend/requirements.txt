@@ -9,3 +9,4 @@ supabase==2.34.1
 requests==2.34.2
 PyJWT[crypto]==2.15.1
 tzdata==2026.6
+APScheduler==3.11.3
