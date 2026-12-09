@@ -132,6 +132,8 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
         "/api/v1/symptoms/{symptom_id}/discard",
         "/api/v1/symptoms/{symptom_id}/resolve",
         "/api/v1/symptoms/{symptom_id}/updates",
+        "/api/v1/webhooks/whatsapp",
+        "/api/v1/webhooks/whatsapp/status",
         "/api/v1/whatsapp/connection",
         "/api/v1/whatsapp/verification/confirm",
         "/api/v1/whatsapp/verification/request",

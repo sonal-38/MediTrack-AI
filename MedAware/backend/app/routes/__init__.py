@@ -13,6 +13,7 @@ from app.routes.profile_routes import profile_bp
 from app.routes.schedule_routes import schedule_bp
 from app.routes.side_effect_routes import drugs_bp, side_effects_bp
 from app.routes.symptom_routes import symptom_bp
+from app.routes.whatsapp_routes import webhooks_bp
 
 
 def register_blueprints(app: Flask) -> None:
@@ -32,3 +33,4 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(symptom_bp)
     app.register_blueprint(notifications_bp)
     app.register_blueprint(whatsapp_bp)
+    app.register_blueprint(webhooks_bp)
