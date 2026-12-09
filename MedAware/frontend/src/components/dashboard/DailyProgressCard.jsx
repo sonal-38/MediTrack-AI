@@ -2,7 +2,17 @@ import React from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui";
 
 export function DailyProgressCard({ metrics }) {
-  const percentage = metrics.adherencePercentage || 0;
+  const percentage =
+    metrics.adherencePercentage !== null &&
+    metrics.adherencePercentage !== undefined
+      ? Math.max(0, Math.min(100, Number(metrics.adherencePercentage)))
+      : 0;
+  const displayLabel =
+    metrics.adherenceDisplay ||
+    (metrics.adherencePercentage !== null &&
+    metrics.adherencePercentage !== undefined
+      ? `${Math.round(percentage)}%`
+      : "N/A");
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (percentage / 100) * circumference;
@@ -54,11 +64,11 @@ export function DailyProgressCard({ metrics }) {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-lg font-extrabold text-[#0F172A]">
-                {percentage}%
+              <span className="text-base font-extrabold text-[#0F172A]">
+                {displayLabel}
               </span>
               <span className="text-[10px] font-medium text-[#64748B]">
-                Today
+                Adherence
               </span>
             </div>
           </div>

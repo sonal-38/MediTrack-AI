@@ -47,6 +47,7 @@ export default function DashboardPage() {
     consultations,
     todayIso,
     isLoading,
+    schedulingError,
     metrics,
     markDoseTaken,
     skipDose,
@@ -93,6 +94,15 @@ export default function DashboardPage() {
       transition={{ duration: 0.25 }}
       className="space-y-6"
     >
+      {schedulingError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {schedulingError}
+        </div>
+      )}
+
       {/* Welcome Banner */}
       <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

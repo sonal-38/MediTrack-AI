@@ -16,26 +16,34 @@ export function SummaryCards({ metrics, medicineSummary }) {
       iconBg: "bg-teal-50 text-[#0D9488]",
     },
     {
-      label: "Scheduled Doses (Demo)",
+      label: "Scheduled Doses Today",
       value: metrics.scheduledTodayCount,
-      sublabel: "Simulated demo schedule",
+      sublabel:
+        metrics.pendingTodayCount > 0
+          ? `${metrics.pendingTodayCount} pending · ${metrics.upcomingTodayCount} upcoming`
+          : "Live schedule for today",
       icon: CalendarCheck2,
       iconBg: "bg-sky-50 text-sky-600",
     },
     {
-      label: "Doses Taken Today (Demo)",
+      label: "Doses Taken Today",
       value: `${metrics.takenTodayCount} / ${metrics.scheduledTodayCount}`,
       sublabel:
-        metrics.skippedTodayCount > 0
-          ? `${metrics.skippedTodayCount} skipped (demo)`
-          : "Simulated adherence log",
+        metrics.skippedTodayCount > 0 || metrics.missedTodayCount > 0
+          ? `${metrics.skippedTodayCount} skipped · ${metrics.missedTodayCount} missed`
+          : "Live adherence tracking",
       icon: CheckCircle2,
       iconBg: "bg-emerald-50 text-[#10B981]",
     },
     {
-      label: "Adherence Rate (Demo)",
-      value: `${metrics.adherencePercentage}%`,
-      sublabel: "Simulated completion rate",
+      label: "Adherence Rate",
+      value:
+        metrics.adherenceDisplay ||
+        (metrics.adherencePercentage !== null &&
+        metrics.adherencePercentage !== undefined
+          ? `${metrics.adherencePercentage}%`
+          : "N/A"),
+      sublabel: "Eligible scheduled doses",
       icon: TrendingUp,
       iconBg: "bg-amber-50 text-[#F59E0B]",
     },
