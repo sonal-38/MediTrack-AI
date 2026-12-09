@@ -92,6 +92,20 @@ class ValidationFailedException(AppException):
     code = "VALIDATION_ERROR"
 
 
+class PayloadTooLargeException(AppException):
+    """HTTP 413 Payload Too Large application exception."""
+
+    status_code = int(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+    code = "PAYLOAD_TOO_LARGE"
+
+
+class TooManyRequestsException(AppException):
+    """HTTP 429 Too Many Requests application exception."""
+
+    status_code = int(HTTPStatus.TOO_MANY_REQUESTS)
+    code = "RATE_LIMIT_EXCEEDED"
+
+
 class ServiceUnavailableException(AppException):
     """HTTP 503 Service Unavailable application exception."""
 
