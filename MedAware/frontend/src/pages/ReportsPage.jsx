@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -22,6 +22,13 @@ import { Button, Card, CardSkeleton, EmptyState } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
+import {
+  getAdherenceByMedicine as getRealAdherenceByMedicine,
+  getAdherenceSummary as getRealAdherenceSummary,
+  getDailyAdherence as getRealDailyAdherence,
+  getMonthlyAdherence as getRealMonthlyAdherence,
+  getWeeklyAdherence as getRealWeeklyAdherence,
+} from "../services/adherenceService";
 import {
   getAdherenceSummary,
   getDateRangeBounds,
@@ -48,7 +55,7 @@ const TABS = [
 export default function ReportsPage() {
   usePageTitle("Health Reports & Analytics");
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const {
     medicines,
     schedules,
@@ -68,6 +75,10 @@ export default function ReportsPage() {
   const [customTo, setCustomTo] = useState(() => todayIso);
   const [medicineFilter, setMedicineFilter] = useState("all");
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [realAdherenceData, setRealAdherenceData] = useState(null);
+  const [adherenceError, setAdherenceError] = useState("");
+
+  const userTimezone = preferences?.timezone || "Asia/Kolkata";
 
   const dateRange = useMemo(
     () =>
@@ -78,21 +89,105 @@ export default function ReportsPage() {
     [datePreset, customFrom, customTo, todayIso]
   );
 
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id || !dateRange.fromDate || !dateRange.toDate) {
+      return undefined;
+    }
+    let active = true;
+    const filters = {
+      startDate: dateRange.fromDate,
+      endDate: dateRange.toDate,
+      medicineId: medicineFilter,
+      timezone: userTimezone,
+    };
+    Promise.all([
+      getRealAdherenceSummary(filters),
+      getRealDailyAdherence(filters),
+      getRealWeeklyAdherence(filters),
+      getRealMonthlyAdherence(filters),
+      getRealAdherenceByMedicine(filters),
+    ])
+      .then(([summaryRes, dailyRes, weeklyRes, monthlyRes, medRes]) => {
+        if (!active) return;
+        setAdherenceError("");
+        setRealAdherenceData({
+          summary: summaryRes,
+          daily: (dailyRes?.items || []).map((row) => ({
+            date: row.date,
+            label: row.date ? row.date.slice(5) : row.day_label,
+            adherencePercentage: row.adherence_percentage ?? null,
+            taken: row.taken_doses ?? 0,
+            missed: row.missed_doses ?? 0,
+            skipped: row.skipped_doses ?? 0,
+            totalEligible: row.total_eligible_doses ?? 0,
+          })),
+          weekly: (weeklyRes?.items || []).map((row) => ({
+            label: row.label,
+            adherencePercentage: row.adherence_percentage ?? null,
+            taken: row.taken_doses ?? 0,
+            missed: row.missed_doses ?? 0,
+            skipped: row.skipped_doses ?? 0,
+            totalEligible: row.total_eligible_doses ?? 0,
+          })),
+          monthly: (monthlyRes?.items || []).map((row) => ({
+            label: row.label,
+            adherencePercentage: row.adherence_percentage ?? null,
+            taken: row.taken_doses ?? 0,
+            missed: row.missed_doses ?? 0,
+            skipped: row.skipped_doses ?? 0,
+            totalEligible: row.total_eligible_doses ?? 0,
+          })),
+          byMedicine: (medRes?.items || []).map((row) => ({
+            medicineId: row.medicine_id,
+            displayName: row.strength
+              ? `${row.medicine_name} (${row.strength})`
+              : row.medicine_name,
+            adherenceLabel: row.adherence_display || "N/A",
+            adherencePercentage: row.adherence_percentage ?? null,
+            taken: row.taken_doses ?? 0,
+            totalEligible: row.total_eligible_doses ?? 0,
+          })),
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAdherenceError(err?.message || "Unable to load live adherence analytics.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user?.id, dateRange.fromDate, dateRange.toDate, medicineFilter, userTimezone]);
+
   const analyticsOptions = useMemo(
     () => ({
       doseLogs,
       symptomReports,
       medicineId: medicineFilter,
-      timezone: preferences?.timezone || "Asia/Kolkata",
+      timezone: userTimezone,
       gracePeriodMinutes: preferences?.gracePeriodMinutes ?? 60,
     }),
-    [doseLogs, symptomReports, medicineFilter, preferences]
+    [doseLogs, symptomReports, medicineFilter, userTimezone, preferences]
   );
 
-  const summary = useMemo(
+  const localSummary = useMemo(
     () => getAdherenceSummary(dateRange, analyticsOptions),
     [dateRange, analyticsOptions]
   );
+
+  const summary = useMemo(() => {
+    if (isAuthenticated && user?.id && realAdherenceData?.summary) {
+      const s = realAdherenceData.summary;
+      return {
+        ...localSummary,
+        adherenceLabel: s.adherence_display || "N/A",
+        totalScheduled: s.total_eligible_doses ?? 0,
+        taken: s.taken_doses ?? 0,
+        missed: s.missed_doses ?? 0,
+        skipped: s.skipped_doses ?? 0,
+      };
+    }
+    return localSummary;
+  }, [isAuthenticated, user?.id, realAdherenceData, localSummary]);
 
   const summaryCards = [
     {
@@ -160,6 +255,15 @@ export default function ReportsPage() {
       transition={{ duration: 0.22 }}
       className="space-y-6"
     >
+      {adherenceError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {adherenceError}
+        </div>
+      )}
+
       {/* Page Header */}
       <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -343,6 +447,7 @@ export default function ReportsPage() {
             <MedicationAnalyticsCharts
               dateRange={dateRange}
               analyticsOptions={analyticsOptions}
+              realData={isAuthenticated && user?.id ? realAdherenceData : null}
               compactOverview
             />
           )}
@@ -353,6 +458,7 @@ export default function ReportsPage() {
         <MedicationAnalyticsCharts
           dateRange={dateRange}
           analyticsOptions={analyticsOptions}
+          realData={isAuthenticated && user?.id ? realAdherenceData : null}
         />
       )}
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Bar,
@@ -21,6 +21,11 @@ import {
   CardHeader,
   CardTitle,
 } from "../ui";
+import { useAuth } from "../../hooks/useAuth";
+import {
+  getAdherenceByMedicine as getRealAdherenceByMedicine,
+  getDailyAdherence as getRealDailyAdherence,
+} from "../../services/adherenceService";
 import {
   getDailyAdherence,
   getDateRangeBounds,
@@ -35,7 +40,12 @@ export function AdherenceChart({
   todayIso = "",
 }) {
   const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
   const [mode, setMode] = useState("monthly"); // monthly | weekly | comparison
+  const [realMonthlyTrend, setRealMonthlyTrend] = useState([]);
+  const [realMedComparison, setRealMedComparison] = useState([]);
+
+  const userTimezone = preferences?.timezone || "Asia/Kolkata";
 
   const monthlyRange = useMemo(
     () =>
@@ -45,30 +55,83 @@ export function AdherenceChart({
     [todayIso]
   );
 
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id || !monthlyRange.fromDate || !monthlyRange.toDate) {
+      return undefined;
+    }
+    let active = true;
+    Promise.all([
+      getRealDailyAdherence({
+        startDate: monthlyRange.fromDate,
+        endDate: monthlyRange.toDate,
+        timezone: userTimezone,
+      }),
+      getRealAdherenceByMedicine({
+        startDate: monthlyRange.fromDate,
+        endDate: monthlyRange.toDate,
+        timezone: userTimezone,
+      }),
+    ])
+      .then(([dailyRes, medRes]) => {
+        if (!active) return;
+        setRealMonthlyTrend(
+          (dailyRes?.items || []).map((row) => ({
+            date: row.date,
+            label: row.date ? row.date.slice(5) : row.day_label,
+            adherencePercentage: row.adherence_percentage ?? null,
+            taken: row.taken_doses ?? 0,
+            missed: row.missed_doses ?? 0,
+            skipped: row.skipped_doses ?? 0,
+            totalEligible: row.total_eligible_doses ?? 0,
+          }))
+        );
+        setRealMedComparison(
+          (medRes?.items || []).map((row) => ({
+            medicineId: row.medicine_id,
+            displayName: row.strength
+              ? `${row.medicine_name} (${row.strength})`
+              : row.medicine_name,
+            adherenceLabel: row.adherence_display || "N/A",
+            adherencePercentage: row.adherence_percentage ?? null,
+            taken: row.taken_doses ?? 0,
+            totalEligible: row.total_eligible_doses ?? 0,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user?.id, monthlyRange.fromDate, monthlyRange.toDate, userTimezone, doseLogs]);
+
   const analyticsOptions = useMemo(
     () => ({
       doseLogs,
       medicineId: "all",
-      timezone: preferences?.timezone || "Asia/Kolkata",
+      timezone: userTimezone,
       gracePeriodMinutes: preferences?.gracePeriodMinutes ?? 60,
     }),
-    [doseLogs, preferences]
+    [doseLogs, userTimezone, preferences]
   );
 
   const monthlyTrend = useMemo(
     () =>
-      todayIso
-        ? getDailyAdherence(monthlyRange, analyticsOptions)
-        : [],
-    [todayIso, monthlyRange, analyticsOptions]
+      isAuthenticated && user?.id
+        ? realMonthlyTrend
+        : todayIso
+          ? getDailyAdherence(monthlyRange, analyticsOptions)
+          : [],
+    [isAuthenticated, user?.id, realMonthlyTrend, todayIso, monthlyRange, analyticsOptions]
   );
 
   const medicineComparison = useMemo(
     () =>
-      todayIso
-        ? getMedicineWiseAdherence(monthlyRange, analyticsOptions)
-        : [],
-    [todayIso, monthlyRange, analyticsOptions]
+      isAuthenticated && user?.id
+        ? realMedComparison
+        : todayIso
+          ? getMedicineWiseAdherence(monthlyRange, analyticsOptions)
+          : [],
+    [isAuthenticated, user?.id, realMedComparison, todayIso, monthlyRange, analyticsOptions]
   );
 
   return (

@@ -53,30 +53,55 @@ function getHeatmapCellStyle(row) {
 export function MedicationAnalyticsCharts({
   dateRange,
   analyticsOptions,
+  realData = null,
   compactOverview = false,
 }) {
   const [trendGrouping, setTrendGrouping] = useState("daily");
   const [hoveredDay, setHoveredDay] = useState(null);
 
   const dailyData = useMemo(
-    () => getDailyAdherence(dateRange, analyticsOptions),
-    [dateRange, analyticsOptions]
+    () =>
+      realData?.daily
+        ? realData.daily
+        : getDailyAdherence(dateRange, analyticsOptions),
+    [realData, dateRange, analyticsOptions]
   );
   const weeklyData = useMemo(
-    () => getWeeklyAdherence(dateRange, analyticsOptions),
-    [dateRange, analyticsOptions]
+    () =>
+      realData?.weekly
+        ? realData.weekly
+        : getWeeklyAdherence(dateRange, analyticsOptions),
+    [realData, dateRange, analyticsOptions]
   );
   const monthlyData = useMemo(
-    () => getMonthlyAdherence(dateRange, analyticsOptions),
-    [dateRange, analyticsOptions]
+    () =>
+      realData?.monthly
+        ? realData.monthly
+        : getMonthlyAdherence(dateRange, analyticsOptions),
+    [realData, dateRange, analyticsOptions]
   );
-  const distribution = useMemo(
-    () => getDoseStatusDistribution(dateRange, analyticsOptions),
-    [dateRange, analyticsOptions]
-  );
+  const distribution = useMemo(() => {
+    if (realData?.summary) {
+      const s = realData.summary;
+      const slices = [
+        { key: "taken", name: "Taken", value: s.taken_doses ?? 0, color: "#10B981" },
+        { key: "missed", name: "Missed", value: s.missed_doses ?? 0, color: "#EF4444" },
+        { key: "skipped", name: "Skipped", value: s.skipped_doses ?? 0, color: "#94A3B8" },
+        { key: "pending", name: "Pending", value: s.pending_doses ?? 0, color: "#0EA5E9" },
+      ].filter((sl) => sl.value > 0);
+      return {
+        total: slices.reduce((acc, sl) => acc + sl.value, 0),
+        slices,
+      };
+    }
+    return getDoseStatusDistribution(dateRange, analyticsOptions);
+  }, [realData, dateRange, analyticsOptions]);
   const medicineWiseData = useMemo(
-    () => getMedicineWiseAdherence(dateRange, analyticsOptions),
-    [dateRange, analyticsOptions]
+    () =>
+      realData?.byMedicine
+        ? realData.byMedicine
+        : getMedicineWiseAdherence(dateRange, analyticsOptions),
+    [realData, dateRange, analyticsOptions]
   );
 
   const trendData = useMemo(() => {
