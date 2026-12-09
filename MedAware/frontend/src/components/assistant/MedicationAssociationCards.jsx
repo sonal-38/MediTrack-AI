@@ -25,7 +25,7 @@ export function MedicationAssociationCards({
               Possible Medication Associations
             </p>
             <p className="text-[11px] text-[#64748B]">
-              Informational comparison with active medicines (Data source: Demo dataset)
+              Informational comparison with active medicines (Data source: SIDER 4.1)
             </p>
           </div>
         </div>
@@ -78,13 +78,16 @@ export function MedicationAssociationCards({
                 <span className="text-[#64748B] font-medium">
                   Matching symptoms:
                 </span>
-                {assoc.matchingSymptoms.map((symName) => (
+                {(assoc.matchingSymptoms || []).map((symName) => (
                   <Badge key={symName} variant="primary">
                     {symName}
                   </Badge>
                 ))}
+                <Badge variant="neutral">
+                  {assoc.frequency || "Frequency unknown"}
+                </Badge>
                 <span className="text-[11px] text-[#94A3B8] ml-auto">
-                  Data source: {assoc.dataSource}
+                  Data source: {assoc.dataSource || "SIDER 4.1"}
                 </span>
               </div>
             </div>
