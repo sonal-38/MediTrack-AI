@@ -56,9 +56,15 @@ class DoseHistoryFilter(StrictBaseSchema):
     status: Literal[
         "upcoming", "pending", "taken", "skipped", "missed", "cancelled", "all"
     ] = Field(default="all")
+    search: Optional[str] = Field(default=None, max_length=120)
     timezone: str = Field(default="Asia/Kolkata", min_length=2, max_length=64)
     page: int = Field(default=1, ge=1)
     limit: int = Field(default=20, ge=1, le=100)
+
+    @field_validator("search", mode="before")
+    @classmethod
+    def clean_search(cls, value: Any) -> Optional[str]:
+        return _normalize_optional_text(value)
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod

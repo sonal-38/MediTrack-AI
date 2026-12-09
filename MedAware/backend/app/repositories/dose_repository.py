@@ -190,6 +190,10 @@ def get_dose_history(
             query = query.eq("medicine_id", filters.medicine_id)
         if filters.status != "all":
             query = query.eq("status", filters.status)
+        if filters.search:
+            safe_term = filters.search.replace("%", "").replace("_", "")
+            if safe_term:
+                query = query.ilike("medicine_name_snapshot", f"%{safe_term}%")
         if start_utc_iso:
             query = query.gte("scheduled_at", start_utc_iso)
         if end_utc_iso:

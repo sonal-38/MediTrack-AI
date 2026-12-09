@@ -127,6 +127,9 @@ def get_dose_history_endpoint() -> JsonResult:
         type: string
         enum: [upcoming, pending, taken, skipped, missed, cancelled, all]
       - in: query
+        name: search
+        type: string
+      - in: query
         name: timezone
         type: string
         default: Asia/Kolkata
