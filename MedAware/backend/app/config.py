@@ -84,13 +84,17 @@ class BaseConfig:
         ).strip()
         self.SUPABASE_ENABLED = _parse_bool(os.getenv("SUPABASE_ENABLED"), False)
 
-        # xAI Grok Vision & OCR settings (Phase 11)
-        self.XAI_API_KEY = os.getenv("XAI_API_KEY", "").strip()
-        self.XAI_BASE_URL = (
-            os.getenv("XAI_BASE_URL") or "https://api.x.ai/v1"
+        # Groq Vision & Text AI settings
+        self.GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+        self.GROQ_BASE_URL = (
+            os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1"
         ).strip().rstrip("/")
-        self.XAI_VISION_MODEL = os.getenv("XAI_VISION_MODEL", "").strip()
-        self.XAI_TEXT_MODEL = os.getenv("XAI_TEXT_MODEL", "").strip()
+        self.GROQ_VISION_MODEL = (
+            os.getenv("GROQ_VISION_MODEL") or "qwen/qwen3.8-27b"
+        ).strip()
+        self.GROQ_TEXT_MODEL = (
+            os.getenv("GROQ_TEXT_MODEL") or "openai/gpt-oss-20b"
+        ).strip()
         self.OCR_MAX_FILE_SIZE_MB = _parse_int(
             os.getenv("OCR_MAX_FILE_SIZE_MB"), 10
         )
