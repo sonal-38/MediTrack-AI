@@ -18,7 +18,7 @@ API_TAGS = [
     {"name": "Side Effects", "description": "SIDER 4.1 drug catalog lookup and deterministic symptom-side-effect matching"},
     {"name": "Analytics", "description": "Medication adherence analytics and trend reporting"},
     {"name": "Reports", "description": "Reserved for exportable doctor consultation reports"},
-    {"name": "Notifications", "description": "Reserved for reminders and WhatsApp alerts"},
+    {"name": "Notifications", "description": "Website notifications, reminder preferences, and WhatsApp verification"},
     {"name": "Consultations", "description": "Reserved for doctor consultation planning"},
 ]
 
@@ -557,6 +557,34 @@ def build_swagger_template(app: Flask) -> Dict[str, Any]:
                 "properties": {
                     "resolution_status": {"type": "string", "enum": ["ongoing", "improving", "resolved"], "default": "resolved"},
                     "notes": {"type": "string", "x-nullable": True},
+                },
+            },
+            "NotificationPreferencesUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "website_notifications_enabled": {"type": "boolean"},
+                    "whatsapp_enabled": {"type": "boolean"},
+                    "whatsapp_consent": {"type": "boolean"},
+                    "include_medicine_names": {"type": "boolean"},
+                    "reminder_lead_minutes": {"type": "integer"},
+                    "missed_dose_grace_minutes": {"type": "integer"},
+                    "timezone": {"type": "string"},
+                },
+            },
+            "WhatsAppVerificationRequest": {
+                "type": "object",
+                "required": ["phone_number"],
+                "properties": {
+                    "phone_number": {"type": "string", "example": "+919876543210"},
+                    "country_code": {"type": "string", "x-nullable": True, "example": "+91"},
+                },
+            },
+            "WhatsAppVerificationConfirmRequest": {
+                "type": "object",
+                "required": ["phone_number", "code"],
+                "properties": {
+                    "phone_number": {"type": "string", "example": "+919876543210"},
+                    "code": {"type": "string", "example": "123456"},
                 },
             },
         },

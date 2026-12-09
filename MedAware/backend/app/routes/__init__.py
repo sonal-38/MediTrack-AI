@@ -7,6 +7,7 @@ from app.routes.chat_routes import chat_bp
 from app.routes.dose_routes import dose_bp
 from app.routes.health_routes import health_bp, root_bp
 from app.routes.medicine_routes import medicine_bp
+from app.routes.notification_routes import notifications_bp, whatsapp_bp
 from app.routes.ocr_routes import documents_bp, ocr_bp
 from app.routes.profile_routes import profile_bp
 from app.routes.schedule_routes import schedule_bp
@@ -29,3 +30,5 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(side_effects_bp)
     app.register_blueprint(chat_bp)
     app.register_blueprint(symptom_bp)
+    app.register_blueprint(notifications_bp)
+    app.register_blueprint(whatsapp_bp)
