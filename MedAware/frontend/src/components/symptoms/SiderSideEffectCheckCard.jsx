@@ -35,12 +35,25 @@ export function SiderSideEffectCheckCard() {
     }
   };
 
-  const matches = Array.isArray(result?.matches) ? result.matches : [];
-  const unresolvedSymptoms = Array.isArray(result?.unresolved_symptoms)
-    ? result.unresolved_symptoms
+  const symptomResults = Array.isArray(result?.symptoms) ? result.symptoms : [];
+  const matches = symptomResults.flatMap((sym) =>
+    (Array.isArray(sym.associated_medicines) ? sym.associated_medicines : []).map((med) => ({
+      ...med,
+      reported_symptom: sym.input,
+      side_effect_name: sym.name,
+      frequency_summary:
+        Array.isArray(med.frequency_evidence) && med.frequency_evidence.length > 0
+          ? med.frequency_evidence[0].frequency_category ||
+            med.frequency_evidence[0].frequency_display ||
+            "Reported"
+          : null,
+    }))
+  );
+  const unresolvedSymptoms = Array.isArray(result?.unmatched_symptoms)
+    ? result.unmatched_symptoms
     : [];
-  const unmappedMedicines = Array.isArray(result?.unmapped_medicines)
-    ? result.unmapped_medicines
+  const unmappedMedicines = Array.isArray(result?.unresolved_medicines)
+    ? result.unresolved_medicines
     : [];
 
   return (
