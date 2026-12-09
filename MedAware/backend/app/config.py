@@ -119,10 +119,25 @@ class BaseConfig:
             os.getenv("CHAT_MAX_MESSAGE_LENGTH"), 4000
         )
 
-        # Optional future messaging integrations
-        self.TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
-        self.TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
-        self.TWILIO_WHATSAPP_NUMBER = os.getenv("TWILIO_WHATSAPP_NUMBER", "")
+        # Twilio WhatsApp & Reminder Scheduler settings (Phase 14)
+        self.TWILIO_ENABLED = _parse_bool(os.getenv("TWILIO_ENABLED"), False)
+        self.TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+        self.TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+        self.TWILIO_WHATSAPP_NUMBER = (
+            os.getenv("TWILIO_WHATSAPP_NUMBER") or "whatsapp:+14155238886"
+        ).strip()
+        self.TWILIO_WEBHOOK_URL = os.getenv("TWILIO_WEBHOOK_URL", "").strip()
+        self.TWILIO_SANDBOX_MODE = _parse_bool(os.getenv("TWILIO_SANDBOX_MODE"), True)
+        self.TWILIO_REMINDER_TEMPLATE_SID = os.getenv(
+            "TWILIO_REMINDER_TEMPLATE_SID", ""
+        ).strip()
+        self.REMINDER_CHECK_INTERVAL_SECONDS = _parse_int(
+            os.getenv("REMINDER_CHECK_INTERVAL_SECONDS"), 60
+        )
+        self.REMINDER_MAX_RETRIES = _parse_int(os.getenv("REMINDER_MAX_RETRIES"), 3)
+        self.REMINDER_RETRY_INTERVAL_SECONDS = _parse_int(
+            os.getenv("REMINDER_RETRY_INTERVAL_SECONDS"), 60
+        )
 
     @property
     def SUPABASE_CLIENT_KEY(self) -> str:
