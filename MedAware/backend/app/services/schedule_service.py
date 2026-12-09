@@ -12,6 +12,7 @@ from app.middleware.error_handler import (
     ValidationFailedException,
 )
 from app.repositories.medicine_repository import get_medicine_by_id
+from app.services.dose_generation_service import generate_doses_for_schedule
 from app.repositories.schedule_repository import (
     create_schedule_with_times,
     find_overlapping_schedules,
@@ -100,6 +101,12 @@ def create_schedule(
     ]
 
     created = create_schedule_with_times(user_context, schedule_data, timings_data)
+    generated = generate_doses_for_schedule(
+        user_context=user_context,
+        schedule=created,
+        medicine_snapshot=medicine,
+        now_utc=now_utc,
+    )
 
     overlap_warning = None
     if overlaps:
@@ -112,7 +119,7 @@ def create_schedule(
     return {
         "schedule": created,
         "overlap_warning": overlap_warning,
-        "generated_doses_count": 0,
+        "generated_doses_count": len(generated),
     }
 
 
