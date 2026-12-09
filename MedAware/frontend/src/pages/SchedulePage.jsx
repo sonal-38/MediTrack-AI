@@ -47,6 +47,7 @@ export default function SchedulePage() {
     todayIso,
     metrics,
     isLoading,
+    schedulingError,
     createSchedule,
     updateSchedule,
     pauseSchedule,
@@ -237,6 +238,15 @@ export default function SchedulePage() {
       transition={{ duration: 0.22 }}
       className="space-y-6"
     >
+      {schedulingError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {schedulingError}
+        </div>
+      )}
+
       {/* Header */}
       <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -500,7 +510,9 @@ export default function SchedulePage() {
           setEditingSchedule(null);
           clearRouteSelectionParams();
         }}
-        medicines={medicines}
+        medicines={medicines.filter(
+          (m) => m.status !== "Archived" && m.status !== "archived"
+        )}
         preferences={preferences}
         editingSchedule={editingSchedule}
         queuedMedicineIds={initialQueuedIds}

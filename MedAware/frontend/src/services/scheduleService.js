@@ -1,4 +1,5 @@
 import { apiClient } from "../lib/apiClient";
+import { formatTime24To12 } from "./doseService";
 
 export const DEFAULT_USER_TIMEZONE = "Asia/Kolkata";
 
@@ -12,6 +13,32 @@ export const WEEKDAY_LABELS = [
   "Sun",
 ];
 
+const FOOD_UI_TO_API = {
+  "Before food": "before_food",
+  "After food": "after_food",
+  "With food": "with_food",
+  Anytime: "anytime",
+  before_food: "before_food",
+  after_food: "after_food",
+  with_food: "with_food",
+  anytime: "anytime",
+};
+
+const FOOD_API_TO_UI = {
+  before_food: "Before food",
+  after_food: "After food",
+  with_food: "With food",
+  anytime: "Anytime",
+};
+
+function inferDayPreset(days) {
+  if (days.length === 7) return "everyday";
+  const key = [...days].join(",");
+  if (key === "Mon,Tue,Wed,Thu,Fri") return "weekdays";
+  if (key === "Sat,Sun") return "weekends";
+  return "custom";
+}
+
 function unwrap(response) {
   return response?.data?.data ?? response?.data ?? null;
 }
@@ -19,14 +46,28 @@ function unwrap(response) {
 export function mapApiScheduleToUi(record) {
   if (!record) return null;
   const timings = Array.isArray(record.timings)
-    ? record.timings.map((t) => ({
-        id: t.id,
-        medicationTime: String(t.medication_time || "").slice(0, 5),
-        prescribedDosage: t.prescribed_dosage || "",
-        foodInstruction: t.food_instruction || "",
-        notes: t.notes || "",
-      }))
+    ? record.timings.map((t) => {
+        const time24 = String(t.medication_time || "").slice(0, 5);
+        const dosage = t.prescribed_dosage || "";
+        const rawFood = t.food_instruction || "";
+        return {
+          id: t.id,
+          medicationTime: time24,
+          time24,
+          timeLabel: formatTime24To12(time24),
+          prescribedDosage: dosage,
+          dosage,
+          foodInstruction: FOOD_API_TO_UI[rawFood] || rawFood || "Anytime",
+          notes: t.notes || "",
+        };
+      })
     : [];
+
+  const selectedDays = Array.isArray(record.selected_days)
+    ? record.selected_days.map((d) => Number(d)).filter((d) => d >= 0 && d <= 6)
+    : [];
+  const days = selectedDays.map((d) => WEEKDAY_LABELS[d]).filter(Boolean);
+  const reminderEnabled = Boolean(record.reminder_enabled ?? true);
 
   return {
     id: record.id,
@@ -35,15 +76,19 @@ export function mapApiScheduleToUi(record) {
     medicineName: record.medicine_name || "",
     strength: record.strength || "",
     medicineForm: record.medicine_form || "",
+    form: record.medicine_form || "Tablet",
     startDate: record.start_date || "",
     endDate: record.end_date || "",
-    selectedDays: Array.isArray(record.selected_days)
-      ? record.selected_days
-      : [],
+    selectedDays,
+    days,
+    dayPreset: inferDayPreset(days),
     timezone: record.timezone || DEFAULT_USER_TIMEZONE,
     status: String(record.status || "active").toLowerCase(),
-    reminderEnabled: Boolean(record.reminder_enabled ?? true),
+    reminderEnabled,
+    reminderChannels: reminderEnabled ? "website" : "none",
+    leadTimeMinutes: 10,
     timings,
+    notes: timings.find((t) => t.notes)?.notes || "",
     createdAt: record.created_at || "",
     updatedAt: record.updated_at || "",
   };
@@ -64,6 +109,10 @@ export function mapUiScheduleToPayload(data = {}, { isUpdate = false } = {}) {
   }
   if (Array.isArray(data.selectedDays)) {
     payload.selected_days = data.selectedDays.map((d) => Number(d));
+  } else if (Array.isArray(data.days)) {
+    payload.selected_days = data.days
+      .map((label) => WEEKDAY_LABELS.indexOf(label))
+      .filter((idx) => idx >= 0);
   }
   if (data.timezone) {
     payload.timezone = String(data.timezone).trim();
@@ -71,20 +120,32 @@ export function mapUiScheduleToPayload(data = {}, { isUpdate = false } = {}) {
     payload.timezone = DEFAULT_USER_TIMEZONE;
   }
   if (Array.isArray(data.timings)) {
-    payload.timings = data.timings.map((t) => ({
-      medication_time: String(t.medicationTime || t.medication_time || "")
-        .trim()
-        .slice(0, 5),
-      prescribed_dosage: String(
-        t.prescribedDosage ?? t.prescribed_dosage ?? ""
-      ).trim() || null,
-      food_instruction:
-        String(t.foodInstruction ?? t.food_instruction ?? "").trim() || null,
-      notes: String(t.notes || "").trim() || null,
-    }));
+    const fallbackNote = String(data.notes || "").trim() || null;
+    payload.timings = data.timings.map((t, index) => {
+      const rawFood = String(
+        t.foodInstruction ?? t.food_instruction ?? ""
+      ).trim();
+      return {
+        medication_time: String(
+          t.medicationTime || t.medication_time || t.time24 || ""
+        )
+          .trim()
+          .slice(0, 5),
+        prescribed_dosage:
+          String(
+            t.prescribedDosage ?? t.prescribed_dosage ?? t.dosage ?? ""
+          ).trim() || null,
+        food_instruction: FOOD_UI_TO_API[rawFood] || null,
+        notes:
+          String(t.notes || "").trim() ||
+          (index === 0 ? fallbackNote : null),
+      };
+    });
   }
   if (data.reminderEnabled !== undefined) {
     payload.reminder_enabled = Boolean(data.reminderEnabled);
+  } else if (data.reminderChannels !== undefined) {
+    payload.reminder_enabled = data.reminderChannels !== "none";
   }
   if (data.confirmOverlap !== undefined) {
     payload.confirm_overlap = Boolean(data.confirmOverlap);

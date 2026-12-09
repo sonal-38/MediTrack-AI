@@ -4,8 +4,29 @@ import { useAuth } from "../hooks/useAuth";
 import { DEFAULT_REMINDER_PREFERENCES } from "../data/mockData";
 import {
   createMedicine as createRealMedicineApi,
+  getMedicines as getRealMedicinesApi,
   getMedicineSummary,
 } from "../services/medicineService";
+import {
+  cancelSchedule as cancelRealScheduleApi,
+  createSchedule as createRealScheduleApi,
+  getSchedules as getRealSchedulesApi,
+  pauseSchedule as pauseRealScheduleApi,
+  resumeSchedule as resumeRealScheduleApi,
+  updateSchedule as updateRealScheduleApi,
+} from "../services/scheduleService";
+import {
+  correctDoseStatus as correctRealDoseApi,
+  getDoseHistory as getRealDoseHistoryApi,
+  getTodayDoses as getRealTodayDosesApi,
+  getUpcomingDoses as getRealUpcomingDosesApi,
+  markDoseSkipped as markRealDoseSkippedApi,
+  markDoseTaken as markRealDoseTakenApi,
+} from "../services/doseService";
+import {
+  getAdherenceSummary as getRealAdherenceSummaryApi,
+  getDailyAdherence as getRealDailyAdherenceApi,
+} from "../services/adherenceService";
 import {
   addMedicine as addMedicineService,
   archiveMedicine as archiveMedicineService,
@@ -85,6 +106,12 @@ export function MedicationProvider({ children }) {
   const [medicineSummaryError, setMedicineSummaryError] = useState("");
   const [medicineSummaryTick, setMedicineSummaryTick] = useState(0);
 
+  const [realTodayDoses, setRealTodayDoses] = useState([]);
+  const [realUpcomingDoses, setRealUpcomingDoses] = useState([]);
+  const [realAdherenceSummary, setRealAdherenceSummary] = useState(null);
+  const [realWeeklyAdherence, setRealWeeklyAdherence] = useState([]);
+  const [schedulingError, setSchedulingError] = useState("");
+
   const refreshMedicineSummary = useCallback(() => {
     setMedicineSummaryTick((t) => t + 1);
   }, []);
@@ -143,29 +170,117 @@ export function MedicationProvider({ children }) {
     [refreshMedicineSummary]
   );
 
+  const todayIso = useMemo(
+    () => getTodayIsoInTimezone(preferences?.timezone || "Asia/Kolkata"),
+    [preferences?.timezone]
+  );
+
+  const userTimezone = preferences?.timezone || "Asia/Kolkata";
+
+  const refreshRealSchedulingAndDoses = useCallback(async () => {
+    if (!isAuthenticated || !user?.id) return;
+    const weekStartIso = addDaysIso(todayIso, -6);
+    const [medsRes, schedRes, todayRes, upcomingRes, histRes, adhSumRes, dailyAdhRes] =
+      await Promise.all([
+        getRealMedicinesApi({ limit: 100 }),
+        getRealSchedulesApi({ limit: 100 }),
+        getRealTodayDosesApi(userTimezone),
+        getRealUpcomingDosesApi({ timezone: userTimezone, limit: 50 }),
+        getRealDoseHistoryApi({ timezone: userTimezone, limit: 100 }),
+        getRealAdherenceSummaryApi({ timezone: userTimezone }),
+        getRealDailyAdherenceApi({
+          startDate: weekStartIso,
+          endDate: todayIso,
+          timezone: userTimezone,
+        }),
+      ]);
+
+    const medList = medsRes?.items || [];
+    const medMap = new Map(medList.map((m) => [m.id, m]));
+    const activeMedScheduleIds = new Set(
+      (schedRes?.items || [])
+        .filter((s) => s.status === "active" || s.status === "paused")
+        .map((s) => s.medicineId)
+    );
+
+    const enrichedMedicines = medList.map((m) => ({
+      ...m,
+      status: m.statusLabel || (m.status === "archived" ? "Archived" : "Active"),
+      isScheduled: activeMedScheduleIds.has(m.id),
+    }));
+
+    const enrichedSchedules = (schedRes?.items || []).map((s) => {
+      const med = medMap.get(s.medicineId);
+      return {
+        ...s,
+        medicineName: s.medicineName || med?.name || "Medicine",
+        strength: s.strength || med?.strength || "",
+        form: s.form || med?.form || "Tablet",
+      };
+    });
+
+    setMedicines(enrichedMedicines);
+    setSchedules(enrichedSchedules);
+    setRealTodayDoses(todayRes?.items || []);
+    setRealUpcomingDoses(upcomingRes?.items || []);
+    setDoseLogs(histRes?.items || []);
+    setRealAdherenceSummary(adhSumRes || null);
+    setRealWeeklyAdherence(
+      (dailyAdhRes?.items || []).map((row) => ({
+        day: row.day_label || getDayCodeFromIso(row.date),
+        date: row.date,
+        taken: row.taken_doses ?? 0,
+        missed: row.missed_doses ?? 0,
+        skipped: row.skipped_doses ?? 0,
+        adherencePercentage: row.adherence_percentage ?? null,
+      }))
+    );
+    setSchedulingError("");
+  }, [isAuthenticated, user?.id, todayIso, userTimezone]);
+
   useEffect(() => {
     let active = true;
     async function load() {
       setIsLoading(true);
       try {
-        const data = await fetchInitialDashboardState();
-        const initialConsultations = await getConsultations();
-        const initialTodayIso = getTodayIsoInTimezone(
-          data.preferences?.timezone || "Asia/Kolkata"
-        );
-        const syncedNotifs = syncConsultationFollowUpNotifications(
-          initialConsultations,
-          initialTodayIso
-        );
-        if (!active) return;
-        setMedicines(data.medicines);
-        setSchedules(data.schedules);
-        setDoseLogs(data.doseLogs);
-        setPreferences(data.preferences);
-        setSymptomReports(getSymptoms());
-        setGeneratedReports(getGeneratedReports());
-        setConsultations(initialConsultations);
-        setNotifications(syncedNotifs);
+        if (isAuthenticated && user?.id) {
+          await refreshRealSchedulingAndDoses();
+          const initialConsultations = await getConsultations();
+          const syncedNotifs = syncConsultationFollowUpNotifications(
+            initialConsultations,
+            todayIso
+          );
+          if (!active) return;
+          setSymptomReports(getSymptoms());
+          setGeneratedReports(getGeneratedReports());
+          setConsultations(initialConsultations);
+          setNotifications(syncedNotifs);
+        } else {
+          const data = await fetchInitialDashboardState();
+          const initialConsultations = await getConsultations();
+          const initialTodayIso = getTodayIsoInTimezone(
+            data.preferences?.timezone || "Asia/Kolkata"
+          );
+          const syncedNotifs = syncConsultationFollowUpNotifications(
+            initialConsultations,
+            initialTodayIso
+          );
+          if (!active) return;
+          setMedicines(data.medicines);
+          setSchedules(data.schedules);
+          setDoseLogs(data.doseLogs);
+          setPreferences(data.preferences);
+          setSymptomReports(getSymptoms());
+          setGeneratedReports(getGeneratedReports());
+          setConsultations(initialConsultations);
+          setNotifications(syncedNotifs);
+        }
+      } catch (err) {
+        if (active && isAuthenticated) {
+          setSchedulingError(
+            err?.message || "Unable to load live schedules and doses."
+          );
+        }
       } finally {
         if (active) setIsLoading(false);
       }
@@ -174,12 +289,18 @@ export function MedicationProvider({ children }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAuthenticated, user?.id, refreshRealSchedulingAndDoses, todayIso]);
 
-  const todayIso = useMemo(
-    () => getTodayIsoInTimezone(preferences?.timezone || "Asia/Kolkata"),
-    [preferences?.timezone]
-  );
+  // Foreground-only 60s polling for live due/missed status transitions (never called push)
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshRealSchedulingAndDoses().catch(() => {});
+      }
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated, user?.id, refreshRealSchedulingAndDoses]);
 
   // Medicines CRUD (Phase 2)
   const addMedicine = useCallback(async (payload) => {
@@ -243,55 +364,162 @@ export function MedicationProvider({ children }) {
     [medicines]
   );
 
-  // Schedules CRUD (Phase 3)
-  const createSchedule = useCallback(async (payload) => {
-    const res = await createScheduleService(payload);
-    setSchedules(res.schedules);
-    setMedicines(res.medicines);
-    setDoseLogs(res.doseLogs);
-    setNotifications(res.notifications);
-    return res.schedule;
-  }, []);
+  // Schedules CRUD
+  const createSchedule = useCallback(
+    async (payload) => {
+      if (isAuthenticated && user?.id) {
+        const res = await createRealScheduleApi(payload);
+        await refreshRealSchedulingAndDoses();
+        return res.schedule;
+      }
+      const res = await createScheduleService(payload);
+      setSchedules(res.schedules);
+      setMedicines(res.medicines);
+      setDoseLogs(res.doseLogs);
+      setNotifications(res.notifications);
+      return res.schedule;
+    },
+    [isAuthenticated, user?.id, refreshRealSchedulingAndDoses]
+  );
 
-  const updateSchedule = useCallback(async (id, payload) => {
-    const res = await updateScheduleService(id, payload);
-    setSchedules(res.schedules);
-    setMedicines(res.medicines);
-    setDoseLogs(res.doseLogs);
-    setNotifications(res.notifications);
-    return res.schedule;
-  }, []);
+  const updateSchedule = useCallback(
+    async (id, payload) => {
+      if (isAuthenticated && user?.id) {
+        const res = await updateRealScheduleApi(id, payload);
+        await refreshRealSchedulingAndDoses();
+        return res.schedule;
+      }
+      const res = await updateScheduleService(id, payload);
+      setSchedules(res.schedules);
+      setMedicines(res.medicines);
+      setDoseLogs(res.doseLogs);
+      setNotifications(res.notifications);
+      return res.schedule;
+    },
+    [isAuthenticated, user?.id, refreshRealSchedulingAndDoses]
+  );
 
-  const pauseSchedule = useCallback(async (id) => {
-    const res = await pauseScheduleService(id);
-    setSchedules(res.schedules);
-    setMedicines(res.medicines);
-    setDoseLogs(res.doseLogs);
-    return res.schedule;
-  }, []);
+  const pauseSchedule = useCallback(
+    async (id) => {
+      if (isAuthenticated && user?.id) {
+        const res = await pauseRealScheduleApi(id);
+        await refreshRealSchedulingAndDoses();
+        return res.schedule;
+      }
+      const res = await pauseScheduleService(id);
+      setSchedules(res.schedules);
+      setMedicines(res.medicines);
+      setDoseLogs(res.doseLogs);
+      return res.schedule;
+    },
+    [isAuthenticated, user?.id, refreshRealSchedulingAndDoses]
+  );
 
-  const resumeSchedule = useCallback(async (id) => {
-    const res = await resumeScheduleService(id);
-    setSchedules(res.schedules);
-    setMedicines(res.medicines);
-    setDoseLogs(res.doseLogs);
-    return res.schedule;
-  }, []);
+  const resumeSchedule = useCallback(
+    async (id) => {
+      if (isAuthenticated && user?.id) {
+        const res = await resumeRealScheduleApi(id);
+        await refreshRealSchedulingAndDoses();
+        return res.schedule;
+      }
+      const res = await resumeScheduleService(id);
+      setSchedules(res.schedules);
+      setMedicines(res.medicines);
+      setDoseLogs(res.doseLogs);
+      return res.schedule;
+    },
+    [isAuthenticated, user?.id, refreshRealSchedulingAndDoses]
+  );
 
-  const deleteSchedule = useCallback(async (id) => {
-    const res = await deleteScheduleService(id);
-    setSchedules(res.schedules);
-    setMedicines(res.medicines);
-    setDoseLogs(res.doseLogs);
-    return res.deletedId;
-  }, []);
+  const deleteSchedule = useCallback(
+    async (id) => {
+      if (isAuthenticated && user?.id) {
+        await cancelRealScheduleApi(id);
+        await refreshRealSchedulingAndDoses();
+        return id;
+      }
+      const res = await deleteScheduleService(id);
+      setSchedules(res.schedules);
+      setMedicines(res.medicines);
+      setDoseLogs(res.doseLogs);
+      return res.deletedId;
+    },
+    [isAuthenticated, user?.id, refreshRealSchedulingAndDoses]
+  );
 
-  // Dose Tracking Actions (Phase 3)
-  const updateDoseStatus = useCallback(async (doseId, statusUpdate) => {
-    const res = await updateDoseStatusService(doseId, statusUpdate);
-    setDoseLogs(res.doseLogs);
-    return res.dose;
-  }, []);
+  // Dose Tracking Actions
+  const updateDoseStatus = useCallback(
+    async (doseId, statusUpdate) => {
+      if (isAuthenticated && user?.id) {
+        const existingDose =
+          realTodayDoses.find((d) => d.id === doseId) ||
+          doseLogs.find((d) => d.id === doseId);
+        let updatedDose;
+        if (
+          statusUpdate?.status === "taken" &&
+          existingDose &&
+          ["upcoming", "pending", "missed", "skipped"].includes(
+            existingDose.effectiveStatus || existingDose.status
+          ) &&
+          !statusUpdate?.correctionReason
+        ) {
+          if (
+            existingDose.effectiveStatus === "upcoming" ||
+            existingDose.effectiveStatus === "pending"
+          ) {
+            updatedDose = await markRealDoseTakenApi(doseId, {
+              actualTakenAt: statusUpdate.actualTakenAt,
+              notes: statusUpdate.notes,
+              timezone: userTimezone,
+            });
+          } else {
+            updatedDose = await correctRealDoseApi(doseId, {
+              status: "taken",
+              actualTakenAt: statusUpdate.actualTakenAt,
+              notes: statusUpdate.notes,
+              correctionReason: "Corrected from UI",
+              timezone: userTimezone,
+            });
+          }
+        } else if (
+          statusUpdate?.status === "skipped" &&
+          existingDose &&
+          (existingDose.effectiveStatus === "upcoming" ||
+            existingDose.effectiveStatus === "pending") &&
+          !statusUpdate?.correctionReason
+        ) {
+          updatedDose = await markRealDoseSkippedApi(doseId, {
+            skipReason: statusUpdate.skipReason,
+            notes: statusUpdate.notes,
+            timezone: userTimezone,
+          });
+        } else {
+          updatedDose = await correctRealDoseApi(doseId, {
+            status: statusUpdate.status,
+            actualTakenAt: statusUpdate.actualTakenAt,
+            skipReason: statusUpdate.skipReason,
+            notes: statusUpdate.notes,
+            correctionReason:
+              statusUpdate.correctionReason || "Manual status correction",
+            timezone: userTimezone,
+          });
+        }
+        await refreshRealSchedulingAndDoses();
+        return updatedDose;
+      }
+      const res = await updateDoseStatusService(doseId, statusUpdate);
+      setDoseLogs(res.doseLogs);
+      return res.dose;
+    },
+    [
+      isAuthenticated,
+      user?.id,
+      realTodayDoses,
+      doseLogs,
+      userTimezone,
+      refreshRealSchedulingAndDoses,
+    ]
+  );
 
   const markDoseTaken = useCallback(
     (doseId) => updateDoseStatus(doseId, { status: "taken" }),
@@ -467,13 +695,21 @@ export function MedicationProvider({ children }) {
 
   // Derived today's doses sorted chronologically
   const todayDoses = useMemo(() => {
+    if (isAuthenticated && user?.id) {
+      return [...realTodayDoses].sort(
+        (a, b) => time24ToMinutes(a.scheduledTime24) - time24ToMinutes(b.scheduledTime24)
+      );
+    }
     return doseLogs
       .filter((d) => d.scheduledDate === todayIso && d.effectiveStatus !== "cancelled")
       .sort((a, b) => time24ToMinutes(a.scheduledTime24) - time24ToMinutes(b.scheduledTime24));
-  }, [doseLogs, todayIso]);
+  }, [isAuthenticated, user?.id, realTodayDoses, doseLogs, todayIso]);
 
-  // Derived weekly adherence data via shared analyticsService (no duplicated math)
+  // Derived weekly adherence data
   const weeklyAdherence = useMemo(() => {
+    if (isAuthenticated && user?.id) {
+      return realWeeklyAdherence;
+    }
     const daily = getDailyAdherence(
       { fromDate: addDaysIso(todayIso, -6), toDate: todayIso },
       {
@@ -490,7 +726,7 @@ export function MedicationProvider({ children }) {
       missed: row.missed,
       skipped: row.skipped,
     }));
-  }, [doseLogs, todayIso, preferences]);
+  }, [isAuthenticated, user?.id, realWeeklyAdherence, doseLogs, todayIso, preferences]);
 
   const metrics = useMemo(() => {
     const totalMedicinesCount = medicines.length;
@@ -509,31 +745,38 @@ export function MedicationProvider({ children }) {
     const pendingTodayCount = todayDoses.filter((d) => d.effectiveStatus === "pending").length;
     const upcomingTodayCount = todayDoses.filter((d) => d.effectiveStatus === "upcoming").length;
 
-    const upcomingDosesTotalCount = doseLogs.filter(
-      (d) =>
-        d.scheduledDate >= todayIso &&
-        (d.effectiveStatus === "upcoming" || d.effectiveStatus === "pending")
-    ).length;
+    const upcomingDosesTotalCount =
+      isAuthenticated && user?.id
+        ? realUpcomingDoses.length
+        : doseLogs.filter(
+            (d) =>
+              d.scheduledDate >= todayIso &&
+              (d.effectiveStatus === "upcoming" || d.effectiveStatus === "pending")
+          ).length;
 
     const adherencePercentage =
-      scheduledTodayCount > 0
-        ? Math.round((takenTodayCount / scheduledTodayCount) * 100)
-        : 0;
+      isAuthenticated && user?.id && realAdherenceSummary
+        ? realAdherenceSummary.adherence_percentage
+        : scheduledTodayCount > 0
+          ? Math.round((takenTodayCount / scheduledTodayCount) * 100)
+          : 0;
 
     // Next upcoming or pending dose today or in future
     const nextUpcomingDose =
-      doseLogs
-        .filter(
-          (d) =>
-            d.scheduledDate >= todayIso &&
-            (d.effectiveStatus === "pending" || d.effectiveStatus === "upcoming")
-        )
-        .sort((a, b) => {
-          if (a.scheduledDate !== b.scheduledDate) {
-            return a.scheduledDate.localeCompare(b.scheduledDate);
-          }
-          return time24ToMinutes(a.scheduledTime24) - time24ToMinutes(b.scheduledTime24);
-        })[0] || null;
+      isAuthenticated && user?.id
+        ? realUpcomingDoses[0] || null
+        : doseLogs
+            .filter(
+              (d) =>
+                d.scheduledDate >= todayIso &&
+                (d.effectiveStatus === "pending" || d.effectiveStatus === "upcoming")
+            )
+            .sort((a, b) => {
+              if (a.scheduledDate !== b.scheduledDate) {
+                return a.scheduledDate.localeCompare(b.scheduledDate);
+              }
+              return time24ToMinutes(a.scheduledTime24) - time24ToMinutes(b.scheduledTime24);
+            })[0] || null;
 
     const unreadNotificationsCount = notifications.filter((n) => n.unread).length;
     const ongoingSymptomsCount = symptomReports.filter(
@@ -556,11 +799,27 @@ export function MedicationProvider({ children }) {
       upcomingTodayCount,
       upcomingDosesTotalCount,
       adherencePercentage,
+      adherenceDisplay:
+        isAuthenticated && user?.id && realAdherenceSummary
+          ? realAdherenceSummary.adherence_display || "N/A"
+          : `${adherencePercentage ?? 0}%`,
       nextUpcomingDose,
       unreadNotificationsCount,
       ongoingSymptomsCount,
     };
-  }, [medicines, schedules, todayDoses, doseLogs, notifications, symptomReports, todayIso]);
+  }, [
+    isAuthenticated,
+    user?.id,
+    medicines,
+    schedules,
+    todayDoses,
+    realUpcomingDoses,
+    realAdherenceSummary,
+    doseLogs,
+    notifications,
+    symptomReports,
+    todayIso,
+  ]);
 
   const value = {
     medicines,
@@ -569,6 +828,10 @@ export function MedicationProvider({ children }) {
     medicineSummaryError,
     refreshMedicineSummary,
     createRealMedicine,
+    schedulingError,
+    refreshRealSchedulingAndDoses,
+    adherenceSummary: realAdherenceSummary,
+    upcomingDoses: realUpcomingDoses,
     schedules,
     doseLogs,
     todayDoses,

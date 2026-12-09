@@ -247,7 +247,21 @@ function ScheduleWizardBody({
 
     setIsSaving(true);
     try {
-      await onSaveSchedule(form);
+      try {
+        await onSaveSchedule(form);
+      } catch (err) {
+        if (err?.code === "OVERLAPPING_SCHEDULE_CONFLICT") {
+          const proceed = window.confirm(
+            `${err.message}\n\nDo you want to create this overlapping schedule anyway?`
+          );
+          if (!proceed) {
+            return;
+          }
+          await onSaveSchedule({ ...form, confirmOverlap: true });
+        } else {
+          throw err;
+        }
+      }
       const medLabel = selectedMedicine?.name || "Medicine";
       toast.success(
         isEdit
@@ -275,8 +289,8 @@ function ScheduleWizardBody({
         onCompleteAll?.();
         onClose();
       }
-    } catch {
-      toast.error("Unable to save medication schedule.");
+    } catch (err) {
+      toast.error(err?.message || "Unable to save medication schedule.");
     } finally {
       setIsSaving(false);
     }

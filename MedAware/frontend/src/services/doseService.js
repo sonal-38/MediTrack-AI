@@ -25,10 +25,20 @@ export function getTimePeriod(time24) {
   return "night";
 }
 
+const FOOD_LABELS = {
+  before_food: "Before food",
+  after_food: "After food",
+  with_food: "With food",
+  anytime: "Anytime",
+};
+
 export function mapApiDoseToUi(record) {
   if (!record) return null;
   const scheduledTime24 = record.scheduled_time_local || "";
   const actualTakenTime24 = record.actual_taken_time_local || "";
+  const normalizedStatus = String(record.status || "upcoming").toLowerCase();
+  const formattedTime = formatTime24To12(scheduledTime24);
+  const rawFood = record.food_instruction || "";
 
   return {
     id: record.id,
@@ -40,11 +50,13 @@ export function mapApiDoseToUi(record) {
     strength: record.strength || "",
     medicineForm: record.medicine_form || "",
     prescribedDosage: record.prescribed_dosage || "",
-    foodInstruction: record.food_instruction || "",
+    dosage: record.prescribed_dosage || "",
+    foodInstruction: FOOD_LABELS[rawFood] || rawFood || "",
     scheduledAt: record.scheduled_at || "",
     scheduledDate: record.scheduled_date_local || "",
     scheduledTime24,
-    scheduledTime: formatTime24To12(scheduledTime24),
+    scheduledTime: formattedTime,
+    timeLabel: formattedTime,
     period: getTimePeriod(scheduledTime24),
     timezone: record.timezone || DEFAULT_USER_TIMEZONE,
     actualTakenAt: record.actual_taken_at || null,
@@ -53,7 +65,8 @@ export function mapApiDoseToUi(record) {
     actualTakenTime: actualTakenTime24
       ? formatTime24To12(actualTakenTime24)
       : null,
-    status: String(record.status || "upcoming").toLowerCase(),
+    status: normalizedStatus,
+    effectiveStatus: normalizedStatus,
     skipReason: record.skip_reason || "",
     notes: record.notes || "",
     correctedAt: record.corrected_at || null,
