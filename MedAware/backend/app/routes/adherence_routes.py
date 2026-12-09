@@ -36,7 +36,7 @@ def get_adherence_summary_endpoint() -> JsonResult:
     """Get aggregate medication adherence summary
     ---
     tags:
-      - Medication Adherence
+      - Analytics
     security:
       - BearerAuth: []
     summary: Compute adherence summary excluding future, cancelled, and in-grace pending doses
@@ -78,7 +78,7 @@ def get_daily_adherence_endpoint() -> JsonResult:
     """Get daily medication adherence series
     ---
     tags:
-      - Medication Adherence
+      - Analytics
     security:
       - BearerAuth: []
     summary: Compute day-by-day medication adherence metrics in user timezone
@@ -116,7 +116,7 @@ def get_weekly_adherence_endpoint() -> JsonResult:
     """Get weekly medication adherence series
     ---
     tags:
-      - Medication Adherence
+      - Analytics
     security:
       - BearerAuth: []
     summary: Compute weekly medication adherence metrics in user timezone
@@ -154,7 +154,7 @@ def get_monthly_adherence_endpoint() -> JsonResult:
     """Get monthly medication adherence series
     ---
     tags:
-      - Medication Adherence
+      - Analytics
     security:
       - BearerAuth: []
     summary: Compute monthly medication adherence metrics in user timezone
@@ -192,7 +192,7 @@ def get_adherence_by_medicine_endpoint() -> JsonResult:
     """Get per-medicine medication adherence breakdown
     ---
     tags:
-      - Medication Adherence
+      - Analytics
     security:
       - BearerAuth: []
     summary: Compute adherence metrics grouped per medicine
