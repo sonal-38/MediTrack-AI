@@ -84,8 +84,28 @@ class BaseConfig:
         ).strip()
         self.SUPABASE_ENABLED = _parse_bool(os.getenv("SUPABASE_ENABLED"), False)
 
-        # Optional future integration placeholders
-        self.GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+        # xAI Grok Vision & OCR settings (Phase 11)
+        self.XAI_API_KEY = os.getenv("XAI_API_KEY", "").strip()
+        self.XAI_BASE_URL = (
+            os.getenv("XAI_BASE_URL") or "https://api.x.ai/v1"
+        ).strip().rstrip("/")
+        self.XAI_VISION_MODEL = os.getenv("XAI_VISION_MODEL", "").strip()
+        self.XAI_TEXT_MODEL = os.getenv("XAI_TEXT_MODEL", "").strip()
+        self.OCR_MAX_FILE_SIZE_MB = _parse_int(
+            os.getenv("OCR_MAX_FILE_SIZE_MB"), 10
+        )
+        self.MAX_DOCUMENT_SIZE_BYTES = self.OCR_MAX_FILE_SIZE_MB * 1024 * 1024
+        self.MAX_CONTENT_LENGTH = _parse_int(
+            os.getenv("MAX_CONTENT_LENGTH"),
+            self.MAX_DOCUMENT_SIZE_BYTES + MULTIPART_OVERHEAD_BYTES,
+        )
+        self.OCR_MAX_PDF_PAGES = _parse_int(os.getenv("OCR_MAX_PDF_PAGES"), 5)
+        self.OCR_REQUEST_TIMEOUT_SECONDS = _parse_int(
+            os.getenv("OCR_REQUEST_TIMEOUT_SECONDS"), 60
+        )
+        self.OCR_MAX_RETRIES = _parse_int(os.getenv("OCR_MAX_RETRIES"), 2)
+
+        # Optional future messaging integrations
         self.TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
         self.TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
         self.TWILIO_WHATSAPP_NUMBER = os.getenv("TWILIO_WHATSAPP_NUMBER", "")
