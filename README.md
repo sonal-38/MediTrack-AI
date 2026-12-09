@@ -151,3 +151,62 @@ npm run build
 - Private medical conversations are never logged in backend logs.
 - Emergency rule detection is conservative and independent of SIDER frequency; absence of detected indicators does not establish safety.
 
+---
+
+## Phase 14: Automated Medication Reminders, Two-Way WhatsApp & Website Notifications
+
+### 1. Twilio & WhatsApp Sandbox Setup
+
+1. Create a Twilio account and enable the **WhatsApp Sandbox** in Twilio Console (`Messaging -> Try it out -> Send a WhatsApp message`).
+2. Add the following environment variables to `MedAware/backend/.env` (see `MedAware/backend/.env.example`):
+
+```env
+TWILIO_ENABLED=true
+TWILIO_ACCOUNT_SID=AC...
+TWILIO_AUTH_TOKEN=...
+TWILIO_WHATSAPP_NUMBER=whatsapp:+14155238886
+TWILIO_WEBHOOK_URL=https://<your-ngrok-domain>.ngrok-free.app/api/v1/webhooks/whatsapp
+TWILIO_SANDBOX_MODE=true
+TWILIO_REMINDER_TEMPLATE_SID=
+
+REMINDER_CHECK_INTERVAL_SECONDS=60
+REMINDER_MAX_RETRIES=3
+REMINDER_RETRY_INTERVAL_SECONDS=60
+```
+
+3. Apply `supabase/migrations/016_whatsapp_reminders_and_notifications.sql` in the Supabase SQL Editor (creates `phone_verifications`, `whatsapp_reminders`, `whatsapp_reminder_items`, `incoming_whatsapp_messages`, extends `reminder_preferences`, `dose_records`, `reminder_jobs`, `notifications`, and enables Supabase Realtime for `dose_records` and `notifications`).
+
+### 2. Running Locally (Flask + Dedicated Worker + ngrok + React)
+
+```powershell
+# Terminal 1: Flask Web API (MedAware/backend)
+.\venv\Scripts\python.exe run.py
+
+# Terminal 2: Dedicated APScheduler Worker (MedAware/backend)
+.\venv\Scripts\python.exe worker.py
+
+# Terminal 3: React Frontend (MedAware/frontend)
+npm run dev
+
+# Terminal 4: Expose local Flask webhook to Twilio (for Sandbox replies)
+ngrok http 5000
+```
+
+Set your Twilio Sandbox "When a message comes in" webhook URL to:
+`https://<your-ngrok-domain>.ngrok-free.app/api/v1/webhooks/whatsapp` (HTTP POST).
+Twilio requests are authenticated via `X-Twilio-Signature` using `RequestValidator` (no Supabase JWT is required on `/api/v1/webhooks/*`).
+
+### 3. Supported WhatsApp Reply Formats (Deterministic Parser, No LLM)
+
+- `1. Yes` / `2. Skip` / `3. No` (or inline `1 yes 2 skip`)
+- `ALL YES` (confirms all pending items in the matched reminder)
+- `R7K2 1. Yes 2. No` (explicit 4-character reminder reference when multiple reminders are active)
+- `STOP` (revokes WhatsApp reminder consent immediately while keeping medication schedules active)
+
+### 4. Sandbox Limitations & Production Notes
+
+- **Sandbox:** Users must send the Twilio Sandbox join code to `+14155238886` before verification codes or reminders can be delivered, and free-form messages require an active 24-hour customer service window.
+- **Production:** Register a dedicated WhatsApp Business sender and configure `TWILIO_REMINDER_TEMPLATE_SID` (`TWILIO_SANDBOX_MODE=false`) for approved template delivery outside the 24-hour window.
+- **Privacy:** `include_medicine_names` defaults to `false`, omitting medicine names from WhatsApp payloads unless the user explicitly enables it in Settings.
+
+
