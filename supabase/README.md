@@ -18,6 +18,7 @@ Apply files strictly in numerical order inside `supabase/migrations/`:
 10. `009_storage_policies.sql` — Private `medical-documents` and `health-reports` storage buckets and owner-scoped storage object policies.
 11. `010_indexes_and_triggers.sql` — Additional query indexes, `updated_at` triggers, cross-user ownership guards, and privileged reminder-worker field protections.
 12. `011_medicine_refinements.sql` — Additive medicine search, source summary, and symptom-reference deletion-check indexes.
+13. `012_schedule_dose_refinements.sql` — Adds `cancelled` schedule status, `dose_records` medicine/dosage snapshots, `corrected_at` & `status_history` audit trail, and status/history indexes.
 
 ## How to Apply Migrations
 
