@@ -115,3 +115,39 @@ npm run build
 - Missing frequency records are reported as `"Frequency not reported"` and never fabricated or averaged across studies.
 - Unmatched medicines and unrecognized symptom terms are surfaced explicitly rather than guessed.
 - MedAware never recommends adjusting dosages or discontinuing prescribed medications; always consult a qualified healthcare professional.
+
+---
+
+## Phase 13: Groq AI Chatbot & Intelligent Symptom Monitoring
+
+### Architecture & Workflow
+
+1. **Configuration (`MedAware/backend/.env.example`)**:
+   - `GROQ_TEXT_MODEL=openai/gpt-oss-20b`
+   - `CHAT_REQUEST_TIMEOUT_SECONDS=60`, `CHAT_MAX_RETRIES=2`, `CHAT_MAX_HISTORY_MESSAGES=12`, `CHAT_MAX_MESSAGE_LENGTH=4000`
+2. **Database Schema (`supabase/migrations/015_chatbot_and_symptom_monitoring.sql`)**:
+   - Refines `conversations`, `chat_messages` (idempotency via `client_message_id`), `symptom_records`, and `symptom_associations` (SIDER snapshot preservation), and adds `symptom_updates` audit history with Row Level Security.
+3. **Orchestration Pipeline (`chat_orchestrator.py`)**:
+   - Validates JWT ownership, input length, `ai_consent`, and `client_message_id` idempotency.
+   - Runs a fast pre-LLM rule-based safety check (`symptom_safety_service.py`) so urgent/emergency indicators are prioritized immediately without waiting on external APIs.
+   - Calls Groq (`symptom_extraction_service.py`) for structured intent classification and symptom extraction (filtering out negated, hypothetical, historical, and third-party symptoms).
+   - Retrieves minimized active medication context (`medication_context_service.py`) without PII and queries Phase 12 SIDER 4.1 side-effect matching (`side_effect_service.py`).
+   - Persists draft symptom records or updates unambiguous open episodes (`symptom_service.py`), then generates an evidence-grounded response (`chat_response_service.py`).
+
+### Chatbot & Symptom History REST APIs
+
+- **Conversations & Messages**:
+  - `POST /api/v1/chat/conversations`, `GET /api/v1/chat/conversations`, `GET /api/v1/chat/conversations/{id}`
+  - `PATCH /api/v1/chat/conversations/{id}`, `.../archive`, `.../restore`, `DELETE /api/v1/chat/conversations/{id}` (preserves confirmed symptom records)
+  - `POST /api/v1/chat/conversations/{id}/messages`, `GET /api/v1/chat/conversations/{id}/messages`, `POST /api/v1/chat/messages/{message_id}/retry`
+- **Symptom Records**:
+  - `POST /api/v1/symptoms`, `GET /api/v1/symptoms`, `GET /api/v1/symptoms/summary`, `GET /api/v1/symptoms/{id}`
+  - `PATCH /api/v1/symptoms/{id}`, `.../confirm`, `.../discard`, `.../resolve`
+  - `GET /api/v1/symptoms/{id}/associations`, `GET /api/v1/symptoms/{id}/updates`
+
+### Privacy & Medical Limitations
+
+- Only the bounded recent conversation window (`CHAT_MAX_HISTORY_MESSAGES`) and minimized medication context (no email, phone, or user IDs) are sent to Groq when `ai_consent=true`.
+- Private medical conversations are never logged in backend logs.
+- Emergency rule detection is conservative and independent of SIDER frequency; absence of detected indicators does not establish safety.
+
