@@ -27,6 +27,13 @@ import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { getMyProfile, updateMyProfile } from "../services/profileService";
+import {
+  confirmWhatsAppVerification,
+  disconnectWhatsApp,
+  getNotificationPreferences,
+  requestWhatsAppVerification,
+  updateNotificationPreferences,
+} from "../services/notificationService";
 
 const GRACE_PERIOD_OPTIONS = [
   { value: 15, label: "15 minutes" },
@@ -63,18 +70,61 @@ export default function SettingsPage() {
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
-  // Simulated local reminder preferences state (clearly labeled as mock workspace)
+  // Real Notification & WhatsApp Preferences state
   const [form, setForm] = useState(() => ({
-    websiteReminders: Boolean(preferences.websiteReminders),
+    websiteReminders: Boolean(preferences.websiteReminders ?? true),
     whatsappReminders: Boolean(preferences.whatsappReminders),
-    phoneNumber: preferences.phoneNumber || user?.phone || "+91 98765 43210",
+    phoneNumber: preferences.phoneNumber || user?.phone || "",
+    countryCode: "+91",
+    whatsappVerified: false,
     whatsappConsent: Boolean(preferences.whatsappConsent),
-    defaultLeadTimeMinutes: preferences.defaultLeadTimeMinutes ?? 10,
+    includeMedicineNames: false,
+    defaultLeadTimeMinutes: preferences.defaultLeadTimeMinutes ?? 15,
     timezone: preferences.timezone || "Asia/Kolkata",
     gracePeriodMinutes: preferences.gracePeriodMinutes ?? 60,
   }));
+  const [twilioInfo, setTwilioInfo] = useState({
+    enabled: false,
+    sandbox_mode: true,
+    sender_number: "whatsapp:+14155238886",
+  });
+  const [otpCode, setOtpCode] = useState("");
+  const [otpSentTo, setOtpSentTo] = useState("");
+  const [isRequestingOtp, setIsRequestingOtp] = useState(false);
+  const [isConfirmingOtp, setIsConfirmingOtp] = useState(false);
+  const [isDisconnectingWa, setIsDisconnectingWa] = useState(false);
   const [phoneError, setPhoneError] = useState("");
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getNotificationPreferences()
+      .then((res) => {
+        if (!active || !res?.preferences) return;
+        const p = res.preferences;
+        setForm((prev) => ({
+          ...prev,
+          websiteReminders: Boolean(
+            p.website_notifications_enabled ?? p.website_enabled ?? true
+          ),
+          whatsappReminders: Boolean(p.whatsapp_enabled),
+          phoneNumber: p.whatsapp_phone_number || p.whatsapp_phone || prev.phoneNumber,
+          whatsappVerified: Boolean(p.whatsapp_verified),
+          whatsappConsent: Boolean(p.whatsapp_consent),
+          includeMedicineNames: Boolean(p.include_medicine_names),
+          defaultLeadTimeMinutes: p.reminder_lead_minutes ?? 15,
+          timezone: p.timezone || prev.timezone,
+          gracePeriodMinutes: p.missed_dose_grace_minutes ?? 60,
+        }));
+        if (res.twilio) {
+          setTwilioInfo(res.twilio);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -162,23 +212,105 @@ export default function SettingsPage() {
     }
   };
 
+  const handleRequestOtp = async () => {
+    if (!form.phoneNumber.trim()) {
+      setPhoneError("Enter your WhatsApp phone number.");
+      return;
+    }
+    setPhoneError("");
+    setIsRequestingOtp(true);
+    try {
+      const res = await requestWhatsAppVerification({
+        phoneNumber: form.phoneNumber.trim(),
+        countryCode: form.countryCode,
+      });
+      setOtpSentTo(res.phone_number || form.phoneNumber.trim());
+      setForm((prev) => ({
+        ...prev,
+        phoneNumber: res.phone_number || prev.phoneNumber,
+        whatsappVerified: false,
+        whatsappReminders: false,
+      }));
+      toast.success("Verification code sent via WhatsApp.");
+    } catch (err) {
+      const msg = err?.message || "Unable to send verification code.";
+      setPhoneError(msg);
+      toast.error(msg);
+    } finally {
+      setIsRequestingOtp(false);
+    }
+  };
+
+  const handleConfirmOtp = async () => {
+    if (!otpCode.trim()) {
+      toast.error("Enter the 6-digit verification code.");
+      return;
+    }
+    setIsConfirmingOtp(true);
+    try {
+      const res = await confirmWhatsAppVerification({
+        phoneNumber: otpSentTo || form.phoneNumber.trim(),
+        code: otpCode.trim(),
+      });
+      setForm((prev) => ({
+        ...prev,
+        whatsappVerified: Boolean(res.verified),
+        phoneNumber: res.phone_number || prev.phoneNumber,
+      }));
+      setOtpCode("");
+      setOtpSentTo("");
+      toast.success("WhatsApp phone number verified!");
+    } catch (err) {
+      toast.error(err?.message || "Invalid or expired verification code.");
+    } finally {
+      setIsConfirmingOtp(false);
+    }
+  };
+
+  const handleDisconnectWhatsApp = async () => {
+    setIsDisconnectingWa(true);
+    try {
+      await disconnectWhatsApp();
+      setForm((prev) => ({
+        ...prev,
+        whatsappVerified: false,
+        whatsappReminders: false,
+        whatsappConsent: false,
+        phoneNumber: "",
+      }));
+      setOtpSentTo("");
+      setOtpCode("");
+      toast.success("WhatsApp disconnected. Medication schedules remain active.");
+    } catch (err) {
+      toast.error(err?.message || "Unable to disconnect WhatsApp.");
+    } finally {
+      setIsDisconnectingWa(false);
+    }
+  };
+
   const handleSubmitPrefs = async (e) => {
     e.preventDefault();
-    if (
-      form.whatsappReminders &&
-      form.phoneNumber.replace(/\D/g, "").length < 7
-    ) {
-      setPhoneError("Enter a valid phone number with country code.");
+    if (form.whatsappReminders && !form.whatsappVerified) {
+      setPhoneError("Verify your WhatsApp number before enabling WhatsApp reminders.");
       return;
     }
 
     setPhoneError("");
     setIsSavingPrefs(true);
     try {
-      await updateReminderPreferences(form);
-      toast.success("Medication reminder preferences saved (demo simulation).");
-    } catch {
-      toast.error("Unable to save reminder preferences.");
+      await updateNotificationPreferences({
+        website_notifications_enabled: form.websiteReminders,
+        whatsapp_consent: form.whatsappConsent,
+        whatsapp_enabled: form.whatsappReminders,
+        include_medicine_names: form.includeMedicineNames,
+        reminder_lead_minutes: form.defaultLeadTimeMinutes,
+        missed_dose_grace_minutes: form.gracePeriodMinutes,
+        timezone: form.timezone,
+      });
+      await updateReminderPreferences(form).catch(() => {});
+      toast.success("Notification preferences saved.");
+    } catch (err) {
+      toast.error(err?.message || "Unable to save reminder preferences.");
     } finally {
       setIsSavingPrefs(false);
     }
@@ -382,10 +514,10 @@ export default function SettingsPage() {
                   <Bell className="h-5 w-5 text-[#0D9488] mt-0.5 shrink-0" />
                   <div>
                     <p className="text-sm font-bold text-[#0F172A]">
-                      Website reminders
+                      Website notifications
                     </p>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Show simulated reminders in the MedAware Notification Centre.
+                      Receive persistent reminders and confirmation alerts in the MedAware Notification Bell.
                     </p>
                   </div>
                 </div>
@@ -403,52 +535,154 @@ export default function SettingsPage() {
                 <div className="flex items-start gap-3">
                   <MessageSquare className="h-5 w-5 text-[#10B981] mt-0.5 shrink-0" />
                   <div>
-                    <p className="text-sm font-bold text-[#0F172A]">
-                      WhatsApp reminders
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-[#0F172A]">
+                        WhatsApp reminders
+                      </p>
+                      <Badge variant={form.whatsappVerified ? "success" : "warning"}>
+                        {form.whatsappVerified ? "Verified" : "Unverified"}
+                      </Badge>
+                    </div>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Simulated preference only — no real WhatsApp messages are sent yet.
+                      Two-way grouped medication reminders via Twilio WhatsApp.
                     </p>
                   </div>
                 </div>
                 <input
                   type="checkbox"
                   checked={form.whatsappReminders}
+                  disabled={!form.whatsappVerified || !form.whatsappConsent}
                   onChange={(e) =>
                     setForm((p) => ({
                       ...p,
                       whatsappReminders: e.target.checked,
                     }))
                   }
-                  className="mt-1 h-4 w-4 rounded border-slate-300 text-[#0D9488] focus:ring-[#0D9488]"
+                  className="mt-1 h-4 w-4 rounded border-slate-300 text-[#0D9488] focus:ring-[#0D9488] disabled:opacity-50"
                 />
               </label>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
-              <Input
-                label="Reminder phone number (with country code)"
-                placeholder="+91 98765 43210"
-                value={form.phoneNumber}
-                onChange={(e) => {
-                  setForm((p) => ({ ...p, phoneNumber: e.target.value }));
-                  if (phoneError) setPhoneError("");
-                }}
-                error={phoneError}
-                helperText="Include country code, e.g. +91 for India or +1 for US/Canada."
-              />
+              {twilioInfo.sandbox_mode && (
+                <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-3 text-xs text-[#0F172A]">
+                  <strong>Twilio Sandbox Mode:</strong> Before requesting verification, send your Sandbox join code to{" "}
+                  <span className="font-mono font-semibold">{twilioInfo.sender_number}</span> on WhatsApp.
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label
+                    htmlFor="settings-country-code"
+                    className="block text-sm font-medium text-[#0F172A] mb-1.5"
+                  >
+                    Country code
+                  </label>
+                  <input
+                    id="settings-country-code"
+                    type="text"
+                    value={form.countryCode}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, countryCode: e.target.value }))
+                    }
+                    placeholder="+91"
+                    className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#0F172A] focus:outline-none focus:border-[#0D9488] focus:ring-2 focus:ring-teal-100"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Input
+                    label="WhatsApp phone number"
+                    placeholder="9876543210 or +919876543210"
+                    value={form.phoneNumber}
+                    onChange={(e) => {
+                      setForm((p) => ({
+                        ...p,
+                        phoneNumber: e.target.value,
+                        whatsappVerified: false,
+                        whatsappReminders: false,
+                      }));
+                      if (phoneError) setPhoneError("");
+                    }}
+                    error={phoneError}
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    isLoading={isRequestingOtp}
+                    onClick={handleRequestOtp}
+                  >
+                    {form.whatsappVerified ? "Re-verify" : "Verify Number"}
+                  </Button>
+                  {form.whatsappVerified && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      isLoading={isDisconnectingWa}
+                      onClick={handleDisconnectWhatsApp}
+                    >
+                      Disable
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {otpSentTo && (
+                <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3">
+                  <div className="flex-1 min-w-[180px]">
+                    <Input
+                      label={`Enter 6-digit code sent to ${otpSentTo}`}
+                      placeholder="123456"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    isLoading={isConfirmingOtp}
+                    onClick={handleConfirmOtp}
+                  >
+                    Confirm Code
+                  </Button>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2.5 text-xs text-[#64748B] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.includeMedicineNames}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      includeMedicineNames: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0D9488] focus:ring-[#0D9488]"
+                />
+                <span>
+                  <strong>Include medicine names in WhatsApp messages</strong> (optional). When unchecked, WhatsApp messages omit medicine names and ask you to check MedAware for details.
+                </span>
+              </label>
 
               <label className="flex items-start gap-2.5 text-xs text-[#64748B] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.whatsappConsent}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, whatsappConsent: e.target.checked }))
-                  }
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setForm((p) => ({
+                      ...p,
+                      whatsappConsent: checked,
+                      whatsappReminders: checked ? p.whatsappReminders : false,
+                    }));
+                  }}
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0D9488] focus:ring-[#0D9488]"
                 />
                 <span>
-                  I consent to receive simulated WhatsApp medication reminder previews once backend integration is enabled.
+                  I explicitly consent to receive medication reminders and reply confirmations via WhatsApp (processed via Twilio). Reply <strong>STOP</strong> anytime to opt out without affecting your schedules.
                 </span>
               </label>
             </div>
