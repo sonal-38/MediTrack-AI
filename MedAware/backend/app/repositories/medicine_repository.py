@@ -13,7 +13,8 @@ from app.services.supabase_service import (
 MEDICINE_COLUMNS = (
     "id, user_id, medicine_name, generic_name, strength, medicine_form, "
     "prescribed_dosage, prescribed_by, purpose, start_date, end_date, "
-    "instructions, source, status, created_at, updated_at"
+    "instructions, source, status, catalog_drug_id, catalog_mapping_status, "
+    "created_at, updated_at"
 )
 
 _POSTGREST_CONTROL_CHARS = re.compile(r"[,()\\]")
