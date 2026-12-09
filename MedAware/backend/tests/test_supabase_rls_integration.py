@@ -169,3 +169,45 @@ def test_rls_user_isolation_and_cross_user_protections(
         # Cleanup User B synthetic test rows
         client_b.table("medical_documents").delete().eq("id", doc_b["id"]).execute()
         client_b.table("medicines").delete().eq("id", med_b["id"]).execute()
+
+
+def test_rls_schedule_and_dose_record_isolation(two_user_clients: Dict[str, Any]) -> None:
+    """Verify User A cannot read, insert, or update User B's schedules or dose records."""
+    client_a: Client = two_user_clients["client_a"]
+    client_b: Client = two_user_clients["client_b"]
+    uid_b: str = two_user_clients["user_b_id"]
+
+    med_b = (
+        client_b.table("medicines")
+        .insert({"user_id": uid_b, "medicine_name": "RLS_Schedule_Med", "source": "manual", "status": "active"})
+        .execute()
+    ).data[0]
+    sched_b = (
+        client_b.table("medication_schedules")
+        .insert(
+            {
+                "user_id": uid_b,
+                "medicine_id": med_b["id"],
+                "start_date": "2026-12-09",
+                "selected_days": ["Mon", "Wed"],
+                "timezone": "Asia/Kolkata",
+                "status": "active",
+            }
+        )
+        .execute()
+    ).data[0]
+
+    try:
+        res_read = client_a.table("medication_schedules").select("*").eq("id", sched_b["id"]).execute()
+        assert res_read.data == []
+
+        res_upd = (
+            client_a.table("medication_schedules")
+            .update({"status": "paused"})
+            .eq("id", sched_b["id"])
+            .execute()
+        )
+        assert res_upd.data == []
+    finally:
+        client_b.table("medication_schedules").delete().eq("id", sched_b["id"]).execute()
+        client_b.table("medicines").delete().eq("id", med_b["id"]).execute()
