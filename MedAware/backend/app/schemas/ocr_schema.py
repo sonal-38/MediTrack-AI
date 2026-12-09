@@ -131,8 +131,8 @@ class ExtractedMedicine(BaseModel):
         return [str(v).strip()[:64] for v in value if str(v).strip()]
 
 
-class RawGrokExtractionPayload(BaseModel):
-    """Strict validator for Grok Vision JSON output before persistence."""
+class RawGroqExtractionPayload(BaseModel):
+    """Strict validator for Groq Vision JSON output before persistence."""
 
     model_config = ConfigDict(extra="ignore")
 

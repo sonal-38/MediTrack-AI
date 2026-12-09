@@ -1,4 +1,4 @@
-"""Authenticated REST API routes for Medical Document Upload and Grok Vision OCR."""
+"""Authenticated REST API routes for Medical Document Upload and Groq Vision OCR."""
 
 from typing import Dict
 
@@ -220,7 +220,7 @@ def delete_document_endpoint(document_id: str) -> JsonResult:
 @ocr_bp.post("/extract/<document_id>")
 @require_auth
 def extract_document_endpoint(document_id: str) -> JsonResult:
-    """Extract medicines from an uploaded document using xAI Grok Vision after consent
+    """Extract medicines from an uploaded document using Groq Vision after consent
     ---
     tags:
       - Prescription OCR
@@ -255,7 +255,7 @@ def extract_document_endpoint(document_id: str) -> JsonResult:
         schema:
           $ref: '#/definitions/ErrorResponse'
       503:
-        description: Grok Vision unavailable or not configured
+        description: Groq Vision unavailable or not configured
         schema:
           $ref: '#/definitions/ErrorResponse'
     """

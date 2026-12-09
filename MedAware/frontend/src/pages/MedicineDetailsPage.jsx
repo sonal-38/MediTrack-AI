@@ -435,7 +435,7 @@ export default function MedicineDetailsPage() {
                   <Badge variant="warning">Future Backend Phase</Badge>
                 </div>
                 <CardDescription>
-                  SIDER &amp; xAI Grok symptom correlation will be connected in a future phase.
+                  SIDER &amp; Groq AI symptom correlation will be connected in a future phase.
                 </CardDescription>
               </div>
             </div>

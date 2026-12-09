@@ -47,7 +47,7 @@ const STEPS = [
 const OCR_LOADING_MESSAGES = [
   "Uploading document to private storage...",
   "Preparing image/PDF pages...",
-  "Extracting medicine details with Grok Vision...",
+  "Extracting medicine details with Groq Vision...",
   "Validating structured extraction...",
 ];
 
@@ -400,7 +400,7 @@ export default function ScanMedicalBillPage() {
               Scan Medical Bill or Prescription
             </h2>
             <Badge variant="primary" dot>
-              xAI Grok Vision OCR
+              Groq Vision OCR
             </Badge>
           </div>
           <p className="mt-1 text-sm text-[#64748B]">
@@ -561,7 +561,7 @@ export default function ScanMedicalBillPage() {
               <div className="flex items-start gap-2.5 text-xs text-[#0F766E]">
                 <ShieldAlert className="h-4 w-4 text-[#0D9488] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  <strong>Privacy Advisory:</strong> Before uploading, crop or mask unrelated personal details (addresses, phone numbers, IDs). Documents are stored in private storage and sent to xAI Grok Vision solely for extraction. AI OCR is not guaranteed 100% accurate—always verify against your original prescription.
+                  <strong>Privacy Advisory:</strong> Before uploading, crop or mask unrelated personal details (addresses, phone numbers, IDs). Documents are stored in private storage and sent to Groq Vision solely for extraction. AI OCR is not guaranteed 100% accurate—always verify against your original prescription.
                 </p>
               </div>
 
@@ -573,7 +573,7 @@ export default function ScanMedicalBillPage() {
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0D9488] focus:ring-[#0D9488]"
                 />
                 <span>
-                  I consent to external AI processing of this document via xAI Grok Vision and understand I must review and confirm every extracted medicine.
+                  I consent to external AI processing of this document via Groq Vision and understand I must review and confirm every extracted medicine.
                 </span>
               </label>
             </div>
@@ -636,14 +636,14 @@ export default function ScanMedicalBillPage() {
                 leftIcon={<FileScan className="h-4 w-4" />}
                 onClick={handleStartExtraction}
               >
-                Extract Medicines with Grok Vision
+                Extract Medicines with Groq Vision
               </Button>
             </div>
           </Card>
         </div>
       )}
 
-      {/* STEP 2: Real Upload & Grok Vision Processing */}
+      {/* STEP 2: Real Upload & Groq Vision Processing */}
       {step === 2 && (
         <Card className="p-10 sm:p-14 text-center max-w-2xl mx-auto">
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-50 text-[#0D9488]">
@@ -656,7 +656,7 @@ export default function ScanMedicalBillPage() {
             {OCR_LOADING_MESSAGES[loadingMsgIdx]}
           </h3>
           <p className="mt-2 text-sm text-[#64748B] max-w-md mx-auto">
-            Your document is encrypted in transit, stored privately, and analyzed via xAI Grok Vision.
+            Your document is encrypted in transit, stored privately, and analyzed via Groq Vision.
           </p>
           <div className="mt-6 mx-auto max-w-xs space-y-1.5">
             <div className="h-2 rounded-full bg-slate-100 overflow-hidden">

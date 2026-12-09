@@ -1,4 +1,4 @@
-"""Orchestration service for Grok Vision medical document OCR and confirmation."""
+"""Orchestration service for Groq Vision medical document OCR and confirmation."""
 
 from collections import defaultdict, deque
 from datetime import datetime, timezone
@@ -37,11 +37,11 @@ from app.schemas.ocr_schema import (
     OCRConfirmationRequest,
     OCRReviewItemUpdate,
     OCRReviewRequest,
-    RawGrokExtractionPayload,
+    RawGroqExtractionPayload,
     flag_multipage_duplicates,
 )
 from app.services.document_service import validate_document_uuid
-from app.services.grok_service import analyze_document_images
+from app.services.groq_service import analyze_document_images
 from app.services.image_processing_service import preprocess_document_bytes
 from app.services.storage_service import download_private_document
 
@@ -148,7 +148,7 @@ def _run_extraction_pipeline(
             user_prompt=build_extraction_user_prompt(len(pages)),
         )
         try:
-            validated_payload = RawGrokExtractionPayload.model_validate(
+            validated_payload = RawGroqExtractionPayload.model_validate(
                 grok_result["parsed_json"]
             )
         except Exception as exc:

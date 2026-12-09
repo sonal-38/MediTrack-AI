@@ -1,4 +1,4 @@
-"""Structured Grok Vision prompt for prescription and medical bill medicine extraction."""
+"""Structured Groq Vision prompt for prescription and medical bill medicine extraction."""
 
 PRESCRIPTION_EXTRACTION_SYSTEM_PROMPT = """You are a medical document OCR extraction engine.
 Your ONLY task is to transcribe medicine entries visible in the uploaded prescription or medical bill image(s) into strict JSON.
@@ -49,7 +49,7 @@ Return ONLY valid JSON matching the schema above. No markdown prose outside JSON
 
 
 def build_extraction_user_prompt(page_count: int) -> str:
-    """Build the user message instructing Grok Vision on page numbering and JSON extraction."""
+    """Build the user message instructing Groq Vision on page numbering and JSON extraction."""
     return (
         f"Extract all medicine items from the attached {page_count} document page(s). "
         "Assign the 1-based page_number corresponding to the page order provided. "

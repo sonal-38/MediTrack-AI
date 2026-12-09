@@ -10,7 +10,7 @@ API_TAGS = [
     {"name": "User Profile", "description": "Reserved for user profile management"},
     {"name": "Medicines", "description": "Reserved for medication catalog & CRUD"},
     {"name": "Medical Documents", "description": "Private medical document upload, preview, and history"},
-    {"name": "Prescription OCR", "description": "xAI Grok Vision prescription & medical bill extraction and confirmation"},
+    {"name": "Prescription OCR", "description": "Groq Vision prescription & medical bill extraction and confirmation"},
     {"name": "Medication Schedules", "description": "Authenticated medication scheduling & lifecycle APIs"},
     {"name": "Dose Tracking", "description": "Daily dose tracking, status updates, corrections & history"},
     {"name": "AI Assistant", "description": "Reserved for Gemini clinical Q&A assistant"},

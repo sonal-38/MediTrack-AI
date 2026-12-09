@@ -1,4 +1,4 @@
-"""In-memory image and PDF preprocessing for Grok Vision OCR."""
+"""In-memory image and PDF preprocessing for Groq Vision OCR."""
 
 import base64
 from dataclasses import dataclass

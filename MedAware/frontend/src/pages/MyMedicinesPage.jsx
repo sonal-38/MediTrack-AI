@@ -261,7 +261,7 @@ export default function MyMedicinesPage() {
             leftIcon={<FileScan className="h-4 w-4 text-[#0D9488]" />}
             onClick={() => navigate("/medicines/scan")}
           >
-            Scan Bill (Grok Demo)
+            Scan Medical Bill
           </Button>
           <Button
             variant="primary"
@@ -496,7 +496,7 @@ export default function MyMedicinesPage() {
             action={
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <Button variant="outline" onClick={() => navigate("/medicines/scan")}>
-                  Scan Bill (Grok Demo)
+                  Scan Medical Bill
                 </Button>
                 <Button variant="primary" onClick={handleOpenAdd}>
                   Add Medicine

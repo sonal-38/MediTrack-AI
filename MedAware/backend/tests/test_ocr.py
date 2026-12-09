@@ -171,7 +171,7 @@ def test_consent_required_concurrent_guard_and_multipage_duplicate_flag(ocr_env:
 
     # Successful extraction with multipage duplicate & unreadable item
     grok_mock_result = {
-        "model_name": "grok-vision-test",
+        "model_name": "qwen/qwen3.8-27b",
         "duration_ms": 123.4,
         "parsed_json": {
             "document_type": "medical_bill",
@@ -229,7 +229,7 @@ def test_failed_extraction_sets_error_code_and_retry_recovers(ocr_env: Dict[str,
 
     with patch(
         "app.services.ocr_service.analyze_document_images",
-        side_effect=ServiceUnavailableException("timeout", code="GROK_TIMEOUT"),
+        side_effect=ServiceUnavailableException("timeout", code="GROQ_TIMEOUT"),
     ):
         fail = client.post(
             f"/api/v1/ocr/extract/{doc_id}",
@@ -239,11 +239,11 @@ def test_failed_extraction_sets_error_code_and_retry_recovers(ocr_env: Dict[str,
     assert fail.status_code == 503
     assert ocr_env["store"].docs[doc_id]["processing_status"] == "failed"
     ext_id = ocr_env["store"].extractions[0]["id"]
-    assert ocr_env["store"].extractions[0]["error_code"] == "GROK_TIMEOUT"
+    assert ocr_env["store"].extractions[0]["error_code"] == "GROQ_TIMEOUT"
 
     # Retry succeeds
     recovered_json = {
-        "model_name": "grok-vision-test",
+        "model_name": "qwen/qwen3.8-27b",
         "duration_ms": 80.0,
         "parsed_json": {
             "document_type": "prescription",
