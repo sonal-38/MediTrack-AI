@@ -159,13 +159,15 @@ def _execute_groq_completion(
             code="GROQ_AUTH_ERROR",
         ) from exc
     except PermissionDeniedError as exc:
+        failed_model = request_kwargs.get("model") or "unknown"
         current_app.logger.error(
-            "Groq %s failed with permission error (%s)",
+            "Groq %s failed with permission error (%s) model=%s",
             operation_label,
             type(exc).__name__,
+            failed_model,
         )
         raise ServiceUnavailableException(
-            message="Configured Groq model is blocked or not permitted on this Groq organization. Check GROQ_TEXT_MODEL or Groq Console limits.",
+            message=f"Configured Groq model '{failed_model}' is blocked or not permitted on this Groq organization. Check GROQ_TEXT_MODEL or Groq Console limits.",
             code="GROQ_MODEL_PERMISSION_DENIED",
         ) from exc
     except (NotFoundError, BadRequestError) as exc:
