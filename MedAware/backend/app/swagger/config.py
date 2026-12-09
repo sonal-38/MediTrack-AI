@@ -9,7 +9,8 @@ API_TAGS = [
     {"name": "Authentication", "description": "Reserved for future Supabase auth routes"},
     {"name": "User Profile", "description": "Reserved for user profile management"},
     {"name": "Medicines", "description": "Reserved for medication catalog & CRUD"},
-    {"name": "Medical Documents", "description": "Reserved for prescription OCR uploads"},
+    {"name": "Medical Documents", "description": "Private medical document upload, preview, and history"},
+    {"name": "Prescription OCR", "description": "xAI Grok Vision prescription & medical bill extraction and confirmation"},
     {"name": "Medication Schedules", "description": "Authenticated medication scheduling & lifecycle APIs"},
     {"name": "Dose Tracking", "description": "Daily dose tracking, status updates, corrections & history"},
     {"name": "AI Assistant", "description": "Reserved for Gemini clinical Q&A assistant"},
@@ -427,6 +428,59 @@ def build_swagger_template(app: Flask) -> Dict[str, Any]:
                     "upcoming_doses": {"type": "integer", "example": 2},
                     "adherence_percentage": {"type": "number", "x-nullable": True, "example": 85.7},
                     "adherence_display": {"type": "string", "example": "85.7%"},
+                },
+            },
+            "OCRExtractRequest": {
+                "type": "object",
+                "required": ["consent_given"],
+                "properties": {
+                    "consent_given": {"type": "boolean", "example": True},
+                },
+            },
+            "OCRReviewItemUpdate": {
+                "type": "object",
+                "required": ["item_id"],
+                "properties": {
+                    "item_id": {"type": "string", "example": "item-uuid"},
+                    "decision": {"type": "string", "enum": ["pending", "accepted", "rejected"]},
+                    "medicine_name": {"type": "string", "x-nullable": True, "example": "Paracetamol"},
+                    "generic_name": {"type": "string", "x-nullable": True},
+                    "strength": {"type": "string", "x-nullable": True, "example": "500 mg"},
+                    "medicine_form": {"type": "string", "x-nullable": True, "example": "tablet"},
+                    "prescribed_dosage": {"type": "string", "x-nullable": True},
+                    "frequency_text": {"type": "string", "x-nullable": True},
+                    "timings_text": {"type": "string", "x-nullable": True},
+                    "duration_text": {"type": "string", "x-nullable": True},
+                    "quantity": {"type": "integer", "x-nullable": True},
+                    "food_instruction": {"type": "string", "x-nullable": True},
+                    "instructions": {"type": "string", "x-nullable": True},
+                },
+            },
+            "OCRReviewRequest": {
+                "type": "object",
+                "required": ["items"],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {"$ref": "#/definitions/OCRReviewItemUpdate"},
+                    },
+                },
+            },
+            "OCRConfirmationRequest": {
+                "type": "object",
+                "properties": {
+                    "accepted_item_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "rejected_item_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {"$ref": "#/definitions/OCRReviewItemUpdate"},
+                    },
                 },
             },
         },
