@@ -65,6 +65,8 @@ export function mapApiDoseToUi(record) {
     actualTakenTime: actualTakenTime24
       ? formatTime24To12(actualTakenTime24)
       : null,
+    confirmedAt: record.confirmed_at || null,
+    confirmationSource: record.confirmation_source || null,
     status: normalizedStatus,
     effectiveStatus: normalizedStatus,
     skipReason: record.skip_reason || "",

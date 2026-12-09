@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { MedicationContext } from "./contexts";
 import { useAuth } from "../hooks/useAuth";
+import { supabase } from "../lib/supabase";
 import { DEFAULT_REMINDER_PREFERENCES } from "../data/mockData";
 import {
   createMedicine as createRealMedicineApi,
@@ -45,6 +46,11 @@ import {
   updateReminderPreferences as updateReminderPreferencesService,
   updateSchedule as updateScheduleService,
 } from "../services/medicationService";
+import {
+  getNotifications as getRealNotificationsApi,
+  markAllNotificationsAsReadApi,
+  markNotificationAsReadApi,
+} from "../services/notificationService";
 import {
   addManualSymptomRecord,
   confirmSymptomDraftGroup,
@@ -246,10 +252,10 @@ export function MedicationProvider({ children }) {
           await refreshRealSchedulingAndDoses();
           const initialConsultations = await getConsultations();
           const initialSymptoms = await getSymptoms().catch(() => []);
-          const syncedNotifs = syncConsultationFollowUpNotifications(
-            initialConsultations,
-            todayIso
-          );
+          const realNotifs = await getRealNotificationsApi({ page: 1, limit: 30 }).catch(() => null);
+          const syncedNotifs = realNotifs
+            ? realNotifs.items
+            : syncConsultationFollowUpNotifications(initialConsultations, todayIso);
           if (!active) return;
           setSymptomReports(initialSymptoms);
           setGeneratedReports(getGeneratedReports());
@@ -291,15 +297,62 @@ export function MedicationProvider({ children }) {
     };
   }, [isAuthenticated, user?.id, refreshRealSchedulingAndDoses, todayIso]);
 
-  // Foreground-only 60s polling for live due/missed status transitions (never called push)
+  // Supabase Realtime synchronization for dose_records & notifications + 60s foreground fallback
   useEffect(() => {
     if (!isAuthenticated || !user?.id) return undefined;
+
+    const refreshNotificationsQuietly = () => {
+      getRealNotificationsApi({ page: 1, limit: 30 })
+        .then((res) => {
+          if (res?.items) setNotifications(res.items);
+        })
+        .catch(() => {});
+    };
+
+    let channel = null;
+    if (supabase) {
+      channel = supabase
+        .channel(`medaware-user-${user.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "dose_records",
+            filter: `user_id=eq.${user.id}`,
+          },
+          () => {
+            refreshRealSchedulingAndDoses().catch(() => {});
+          }
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${user.id}`,
+          },
+          () => {
+            refreshNotificationsQuietly();
+          }
+        )
+        .subscribe();
+    }
+
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         refreshRealSchedulingAndDoses().catch(() => {});
+        refreshNotificationsQuietly();
       }
     }, 60000);
-    return () => window.clearInterval(timer);
+
+    return () => {
+      window.clearInterval(timer);
+      if (channel && supabase) {
+        supabase.removeChannel(channel);
+      }
+    };
   }, [isAuthenticated, user?.id, refreshRealSchedulingAndDoses]);
 
   // Medicines CRUD (Phase 2)
@@ -541,15 +594,30 @@ export function MedicationProvider({ children }) {
     return res.preferences;
   }, []);
 
-  const markNotificationRead = useCallback(async (id) => {
-    const next = await markNotificationAsRead(id);
-    setNotifications(next);
-  }, []);
+  const markNotificationRead = useCallback(
+    async (id) => {
+      if (isAuthenticated && user?.id) {
+        await markNotificationAsReadApi(id);
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+        );
+        return;
+      }
+      const next = await markNotificationAsRead(id);
+      setNotifications(next);
+    },
+    [isAuthenticated, user?.id]
+  );
 
   const markAllNotificationsRead = useCallback(async () => {
+    if (isAuthenticated && user?.id) {
+      await markAllNotificationsAsReadApi();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      return;
+    }
     const next = await markAllNotificationsReadService();
     setNotifications(next);
-  }, []);
+  }, [isAuthenticated, user?.id]);
 
   const clearNotifications = useCallback(async () => {
     const next = await clearNotificationsService();

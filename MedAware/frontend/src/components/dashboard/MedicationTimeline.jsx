@@ -159,6 +159,20 @@ export function MedicationTimeline({
                                     Taken at {dose.actualTakenTime}
                                   </span>
                                 )}
+                                {dose.confirmedAt && (
+                                  <span className="text-[#64748B]">
+                                    Confirmed:{" "}
+                                    {new Intl.DateTimeFormat("en-US", {
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                    }).format(new Date(dose.confirmedAt))}
+                                  </span>
+                                )}
+                                {dose.confirmationSource && (
+                                  <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-[#0D9488]">
+                                    Source: {dose.confirmationSource === "whatsapp" ? "WhatsApp" : "Website"}
+                                  </span>
+                                )}
                                 {dose.skipReason && (
                                   <span className="text-[#64748B]">
                                     Reason: {dose.skipReason}
