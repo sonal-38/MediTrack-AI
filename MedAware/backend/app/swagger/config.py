@@ -13,8 +13,8 @@ API_TAGS = [
     {"name": "Prescription OCR", "description": "Groq Vision prescription & medical bill extraction and confirmation"},
     {"name": "Medication Schedules", "description": "Authenticated medication scheduling & lifecycle APIs"},
     {"name": "Dose Tracking", "description": "Daily dose tracking, status updates, corrections & history"},
-    {"name": "AI Assistant", "description": "Reserved for Gemini clinical Q&A assistant"},
-    {"name": "Symptoms", "description": "Reserved for patient symptom episode tracking"},
+    {"name": "AI Assistant", "description": "Groq conversational health assistant with symptom extraction and SIDER grounding"},
+    {"name": "Symptoms", "description": "Patient symptom drafts, confirmations, longitudinal updates, and SIDER associations"},
     {"name": "Side Effects", "description": "SIDER 4.1 drug catalog lookup and deterministic symptom-side-effect matching"},
     {"name": "Analytics", "description": "Medication adherence analytics and trend reporting"},
     {"name": "Reports", "description": "Reserved for exportable doctor consultation reports"},
@@ -503,6 +503,60 @@ def build_swagger_template(app: Flask) -> Dict[str, Any]:
                         "items": {"type": "string"},
                         "example": ["headache", "feeling dizzy"],
                     },
+                },
+            },
+            "ConversationCreateRequest": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "example": "New Conversation"},
+                },
+            },
+            "ConversationRenameRequest": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                    "title": {"type": "string", "example": "Dizziness discussion"},
+                },
+            },
+            "ChatMessageCreateRequest": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                    "message": {"type": "string", "example": "I am feeling dizzy since yesterday."},
+                    "client_message_id": {"type": "string", "x-nullable": True},
+                    "ai_consent": {"type": "boolean", "default": True},
+                },
+            },
+            "SymptomCreateRequest": {
+                "type": "object",
+                "required": ["symptom_name"],
+                "properties": {
+                    "symptom_name": {"type": "string", "example": "Headache"},
+                    "original_description": {"type": "string", "x-nullable": True},
+                    "severity": {"type": "string", "enum": ["mild", "moderate", "severe", "unknown"]},
+                    "onset_description": {"type": "string", "x-nullable": True},
+                    "duration_description": {"type": "string", "x-nullable": True},
+                    "resolution_status": {"type": "string", "enum": ["ongoing", "improving", "resolved", "unknown"]},
+                    "confirmation_status": {"type": "string", "enum": ["draft", "confirmed"]},
+                    "notes": {"type": "string", "x-nullable": True},
+                },
+            },
+            "SymptomUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "symptom_name": {"type": "string"},
+                    "severity": {"type": "string", "enum": ["mild", "moderate", "severe", "unknown"]},
+                    "onset_description": {"type": "string", "x-nullable": True},
+                    "duration_description": {"type": "string", "x-nullable": True},
+                    "resolution_status": {"type": "string", "enum": ["ongoing", "improving", "resolved", "unknown"]},
+                    "notes": {"type": "string", "x-nullable": True},
+                },
+            },
+            "SymptomResolveRequest": {
+                "type": "object",
+                "properties": {
+                    "resolution_status": {"type": "string", "enum": ["ongoing", "improving", "resolved"], "default": "resolved"},
+                    "notes": {"type": "string", "x-nullable": True},
                 },
             },
         },

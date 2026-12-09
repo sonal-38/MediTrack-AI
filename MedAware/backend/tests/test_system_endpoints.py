@@ -73,6 +73,12 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
         "/api/v1/adherence/summary",
         "/api/v1/adherence/weekly",
         "/api/v1/auth/me",
+        "/api/v1/chat/conversations",
+        "/api/v1/chat/conversations/{conversation_id}",
+        "/api/v1/chat/conversations/{conversation_id}/archive",
+        "/api/v1/chat/conversations/{conversation_id}/messages",
+        "/api/v1/chat/conversations/{conversation_id}/restore",
+        "/api/v1/chat/messages/{message_id}/retry",
         "/api/v1/documents",
         "/api/v1/documents/upload",
         "/api/v1/documents/{document_id}",
@@ -113,6 +119,14 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
         "/api/v1/side-effects/match",
         "/api/v1/side-effects/search",
         "/api/v1/side-effects/{side_effect_id}",
+        "/api/v1/symptoms",
+        "/api/v1/symptoms/summary",
+        "/api/v1/symptoms/{symptom_id}",
+        "/api/v1/symptoms/{symptom_id}/associations",
+        "/api/v1/symptoms/{symptom_id}/confirm",
+        "/api/v1/symptoms/{symptom_id}/discard",
+        "/api/v1/symptoms/{symptom_id}/resolve",
+        "/api/v1/symptoms/{symptom_id}/updates",
     ]
     assert spec["paths"]["/api/v1/auth/me"]["get"]["security"] == [{"BearerAuth": []}]
     assert "get" in spec["paths"]["/api/v1/profile"]

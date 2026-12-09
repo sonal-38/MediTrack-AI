@@ -5,10 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from postgrest.exceptions import APIError
 
 from app.middleware.error_handler import ServiceUnavailableException
-from app.services.supabase_service import (
-    SupabaseUnavailableError,
-    create_user_supabase_client,
-)
+from app.services.supabase_service import create_user_supabase_client
 
 CONVERSATION_COLUMNS = "id, user_id, title, status, created_at, updated_at"
 MESSAGE_COLUMNS = (
@@ -20,7 +17,9 @@ MESSAGE_COLUMNS = (
 def _client(user_context: Dict[str, Any]):
     try:
         return create_user_supabase_client(user_context["access_token"])
-    except SupabaseUnavailableError as exc:
+    except ServiceUnavailableException:
+        raise
+    except Exception as exc:
         raise ServiceUnavailableException(
             message="Database service is temporarily unavailable.",
             code="DATABASE_UNAVAILABLE",
