@@ -1,8 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { AlertCircle, CalendarClock, ShieldCheck } from "lucide-react";
+import { AlertCircle, CalendarClock, CheckCircle2, Search, ShieldCheck, X } from "lucide-react";
 import { MEDICINE_FORMS } from "../../data/mockData";
-import { Button, Input, Modal } from "../ui";
+import {
+  searchDrugs,
+  updateMedicineCatalogMapping,
+} from "../../services/sideEffectService";
+import { Badge, Button, Input, Modal } from "../ui";
 
 const EMPTY_FORM = {
   name: "",
@@ -61,6 +65,63 @@ function MedicineFormBody({
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [submittingMode, setSubmittingMode] = useState(null);
+  const [catalogSuggestions, setCatalogSuggestions] = useState([]);
+  const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [selectedCatalogDrug, setSelectedCatalogDrug] = useState(() =>
+    initialMedicine?.catalogDrugId
+      ? {
+          id: initialMedicine.catalogDrugId,
+          drug_name: initialMedicine.genericName || initialMedicine.name,
+        }
+      : null
+  );
+
+  useEffect(() => {
+    const query = form.name.trim();
+    if (!showSuggestions || query.length < 2) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setIsSearchingCatalog(true);
+      searchDrugs(query, { page: 1, limit: 6 })
+        .then((res) => {
+          if (!cancelled) {
+            setCatalogSuggestions(res.items || []);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCatalogSuggestions([]);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsSearchingCatalog(false);
+          }
+        });
+    }, 260);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form.name, showSuggestions]);
+
+  const handleSelectCatalogDrug = (drug) => {
+    setSelectedCatalogDrug(drug);
+    setShowSuggestions(false);
+    setCatalogSuggestions([]);
+    setForm((prev) => ({
+      ...prev,
+      name: prev.name.trim() ? prev.name : drug.drug_name || "",
+      genericName: prev.genericName.trim()
+        ? prev.genericName
+        : drug.drug_name || "",
+    }));
+  };
 
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -94,6 +155,17 @@ function MedicineFormBody({
       const result = await onSave(form);
       const savedMedicine = result?.medicine || result;
       const duplicateWarning = result?.duplicateWarning || null;
+
+      if (savedMedicine?.id && selectedCatalogDrug?.id) {
+        try {
+          await updateMedicineCatalogMapping(savedMedicine.id, {
+            catalogDrugId: selectedCatalogDrug.id,
+            mappingStatus: "confirmed",
+          });
+        } catch {
+          // Non-blocking: medicine record is saved even if catalog mapping needs manual retry later
+        }
+      }
 
       if (duplicateWarning?.message) {
         toast(duplicateWarning.message, { icon: "⚠️", duration: 4800 });
@@ -197,14 +269,67 @@ function MedicineFormBody({
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input
-            label="Medicine name"
-            placeholder="e.g., Metformin"
-            value={form.name}
-            onChange={(e) => updateField("name", e.target.value)}
-            error={errors.name}
-            required
-          />
+          <div className="relative">
+            <Input
+              label="Medicine name"
+              placeholder="e.g., Metformin"
+              value={form.name}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                updateField("name", nextVal);
+                setShowSuggestions(true);
+                if (nextVal.trim().length < 2) {
+                  setCatalogSuggestions([]);
+                }
+                if (selectedCatalogDrug) {
+                  setSelectedCatalogDrug(null);
+                }
+              }}
+              onFocus={() => setShowSuggestions(true)}
+              error={errors.name}
+              required
+            />
+            {showSuggestions && (isSearchingCatalog || catalogSuggestions.length > 0) && (
+              <div className="absolute z-30 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
+                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-[#64748B]">
+                  <span className="inline-flex items-center gap-1">
+                    <Search className="h-3 w-3 text-[#0D9488]" />
+                    SIDER 4.1 Catalog Matches
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSuggestions(false)}
+                    className="text-slate-400 hover:text-slate-600"
+                    aria-label="Close suggestions"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {isSearchingCatalog ? (
+                  <p className="px-3 py-2 text-xs text-[#64748B]">Searching catalog...</p>
+                ) : (
+                  <ul className="max-h-44 overflow-y-auto divide-y divide-slate-100">
+                    {catalogSuggestions.map((drug) => (
+                      <li key={drug.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectCatalogDrug(drug)}
+                          className="w-full px-3 py-2 text-left hover:bg-teal-50/60 transition-colors flex items-center justify-between gap-2"
+                        >
+                          <span className="text-xs font-medium text-[#0F172A] truncate">
+                            {drug.drug_name}
+                          </span>
+                          <span className="text-[10px] font-mono text-[#64748B] shrink-0">
+                            {drug.stitch_flat_id || "SIDER"}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
           <Input
             label="Generic name (optional)"
             placeholder="e.g., Metformin hydrochloride"
@@ -212,6 +337,34 @@ function MedicineFormBody({
             onChange={(e) => updateField("genericName", e.target.value)}
             error={errors.genericName}
           />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2">
+          <div className="flex items-center gap-2 text-xs">
+            {selectedCatalogDrug ? (
+              <>
+                <CheckCircle2 className="h-4 w-4 text-[#10B981] shrink-0" />
+                <span className="text-[#0F172A]">
+                  SIDER match:{" "}
+                  <strong className="font-semibold">{selectedCatalogDrug.drug_name}</strong>
+                </span>
+                <Badge variant="success">Verified Catalog</Badge>
+              </>
+            ) : (
+              <span className="text-[#64748B]">
+                Manual entry — select a SIDER 4.1 match above (optional) to view documented side effects.
+              </span>
+            )}
+          </div>
+          {selectedCatalogDrug && (
+            <button
+              type="button"
+              onClick={() => setSelectedCatalogDrug(null)}
+              className="text-xs font-medium text-[#64748B] hover:text-[#EF4444]"
+            >
+              Clear match
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

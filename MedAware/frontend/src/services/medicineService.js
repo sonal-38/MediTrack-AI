@@ -53,6 +53,8 @@ export function mapApiMedicineToUi(record) {
     dateAdded: createdAt ? String(createdAt).slice(0, 10) : "",
     createdAt,
     updatedAt: record.updated_at || "",
+    catalogDrugId: record.catalog_drug_id || null,
+    catalogMappingStatus: record.catalog_mapping_status || "unmapped",
   };
 }
 

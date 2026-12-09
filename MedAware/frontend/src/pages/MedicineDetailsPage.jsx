@@ -12,11 +12,14 @@ import {
   Edit3,
   FileText,
   History,
+  Link2,
   Pill,
   RefreshCw,
   RotateCcw,
+  Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   Trash2,
 } from "lucide-react";
@@ -42,6 +45,12 @@ import {
   restoreMedicine,
   updateMedicine,
 } from "../services/medicineService";
+import {
+  getDrugSideEffects,
+  resolveMedicineCatalog,
+  searchDrugs,
+  updateMedicineCatalogMapping,
+} from "../services/sideEffectService";
 import { formatShortDate } from "../utils/dateUtils";
 
 function formatDateLabel(value) {
@@ -70,6 +79,123 @@ export default function MedicineDetailsPage() {
   const [isProcessing, setIsProcessing] = useState(false);
 
   const [reloadTick, setReloadTick] = useState(0);
+
+  // SIDER 4.1 catalog mapping & documented side effects state
+  const [siderEffects, setSiderEffects] = useState([]);
+  const [siderTotal, setSiderTotal] = useState(0);
+  const [siderDrug, setSiderDrug] = useState(null);
+  const [siderPage, setSiderPage] = useState(1);
+  const [siderSearch, setSiderSearch] = useState("");
+  const [siderLoading, setSiderLoading] = useState(false);
+  const [siderError, setSiderError] = useState("");
+  const [resolvingCatalog, setResolvingCatalog] = useState(false);
+  const [catalogCandidates, setCatalogCandidates] = useState([]);
+  const [manualCatalogQuery, setManualCatalogQuery] = useState("");
+
+  useEffect(() => {
+    if (!medicine?.catalogDrugId) {
+      return undefined;
+    }
+
+    let active = true;
+    const timer = setTimeout(() => {
+      if (!active) return;
+      setSiderLoading(true);
+      setSiderError("");
+      getDrugSideEffects(medicine.catalogDrugId, {
+        search: siderSearch,
+        page: siderPage,
+        limit: 6,
+      })
+        .then((res) => {
+          if (!active) return;
+          setSiderEffects(res.items || []);
+          setSiderTotal(res.pagination?.total ?? 0);
+          setSiderDrug(res.drug || null);
+        })
+        .catch((err) => {
+          if (!active) return;
+          setSiderError(err?.message || "Unable to load SIDER documented side effects.");
+        })
+        .finally(() => {
+          if (active) setSiderLoading(false);
+        });
+    }, 0);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [medicine?.catalogDrugId, siderPage, siderSearch]);
+
+  const handleResolveCatalog = async () => {
+    if (!medicine?.id || resolvingCatalog) return;
+    setResolvingCatalog(true);
+    try {
+      const result = await resolveMedicineCatalog(medicine.id);
+      if (result.status === "matched" && result.matched_drug?.id) {
+        const updated = await updateMedicineCatalogMapping(medicine.id, {
+          catalogDrugId: result.matched_drug.id,
+          mappingStatus: "confirmed",
+        });
+        setMedicine(updated.medicine);
+        setCatalogCandidates([]);
+        setSiderPage(1);
+        toast.success(`Linked to SIDER 4.1: ${result.matched_drug.drug_name}`);
+      } else if (Array.isArray(result.candidates) && result.candidates.length > 0) {
+        setCatalogCandidates(result.candidates);
+        toast("Multiple catalog candidates found. Please select one below.", {
+          icon: "ℹ️",
+        });
+      } else {
+        setCatalogCandidates([]);
+        toast("No automatic SIDER match found. Try searching the catalog manually.", {
+          icon: "ℹ️",
+        });
+      }
+    } catch (err) {
+      toast.error(err?.message || "Unable to resolve medicine in SIDER catalog.");
+    } finally {
+      setResolvingCatalog(false);
+    }
+  };
+
+  const handleManualCatalogSearch = async (e) => {
+    e.preventDefault();
+    const q = manualCatalogQuery.trim();
+    if (!q) return;
+    setResolvingCatalog(true);
+    try {
+      const res = await searchDrugs(q, { page: 1, limit: 8 });
+      setCatalogCandidates(res.items || []);
+      if (!res.items?.length) {
+        toast("No matching drugs found in SIDER 4.1 catalog.", { icon: "ℹ️" });
+      }
+    } catch (err) {
+      toast.error(err?.message || "Catalog search failed.");
+    } finally {
+      setResolvingCatalog(false);
+    }
+  };
+
+  const handleConfirmCatalogCandidate = async (drugId) => {
+    if (!medicine?.id || resolvingCatalog) return;
+    setResolvingCatalog(true);
+    try {
+      const res = await updateMedicineCatalogMapping(medicine.id, {
+        catalogDrugId: drugId,
+        mappingStatus: "confirmed",
+      });
+      setMedicine(res.medicine);
+      setCatalogCandidates([]);
+      setSiderPage(1);
+      toast.success("SIDER 4.1 catalog mapping confirmed.");
+    } catch (err) {
+      toast.error(err?.message || "Failed to update catalog mapping.");
+    } finally {
+      setResolvingCatalog(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -425,31 +551,200 @@ export default function MedicineDetailsPage() {
 
         <Card>
           <CardHeader>
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[#F59E0B]">
-                <Activity className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle>Possible Side-Effect Associations</CardTitle>
-                  <Badge variant="warning">Future Backend Phase</Badge>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#0D9488]">
+                  <Activity className="h-5 w-5" />
                 </div>
-                <CardDescription>
-                  SIDER &amp; Groq AI symptom correlation will be connected in a future phase.
-                </CardDescription>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle>SIDER 4.1 Documented Side Effects</CardTitle>
+                    {medicine.catalogMappingStatus === "confirmed" && medicine.catalogDrugId ? (
+                      <Badge variant="success">Verified SIDER Match</Badge>
+                    ) : medicine.catalogMappingStatus === "manual_entry" ? (
+                      <Badge variant="neutral">Manual Entry</Badge>
+                    ) : (
+                      <Badge variant="warning">Unmapped</Badge>
+                    )}
+                  </div>
+                  <CardDescription>
+                    {siderDrug
+                      ? `Linked to ${siderDrug.drug_name} (${siderDrug.stitch_flat_id || "SIDER 4.1"})`
+                      : "Link this medicine to the SIDER 4.1 reference catalog to inspect documented side effects and reported frequencies."}
+                  </CardDescription>
+                </div>
               </div>
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Sparkles className="h-3.5 w-3.5" />}
+                isLoading={resolvingCatalog}
+                onClick={handleResolveCatalog}
+              >
+                {medicine.catalogDrugId ? "Re-verify Match" : "Find SIDER Match"}
+              </Button>
             </div>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="rounded-xl border border-dashed border-slate-200 bg-[#F8FAFC] p-5 text-sm text-[#64748B]">
-              Logged symptoms overlapping with{" "}
-              <span className="font-semibold text-[#0F172A]">{medicine.name}</span>{" "}
-              will be summarized here as informational observations for clinician review.
-            </div>
+          <CardContent className="space-y-4">
+            {!medicine.catalogDrugId && (
+              <div className="space-y-3 rounded-xl border border-dashed border-slate-200 bg-[#F8FAFC] p-4">
+                <p className="text-xs text-[#64748B]">
+                  Search SIDER 4.1 by active ingredient (for example, Metformin or Ibuprofen) to link documented side effects:
+                </p>
+                <form onSubmit={handleManualCatalogSearch} className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={manualCatalogQuery}
+                      onChange={(e) => setManualCatalogQuery(e.target.value)}
+                      placeholder={`Search SIDER for ${medicine.genericName || medicine.name}...`}
+                      className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" variant="secondary" isLoading={resolvingCatalog}>
+                    Search
+                  </Button>
+                </form>
+              </div>
+            )}
+
+            {catalogCandidates.length > 0 && (
+              <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2">
+                <p className="text-xs font-semibold text-[#0F172A]">
+                  Select matching SIDER 4.1 catalog entry:
+                </p>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                  {catalogCandidates.map((cand) => (
+                    <div
+                      key={cand.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#0F172A] truncate">
+                          {cand.drug_name}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#64748B]">
+                          {cand.stitch_flat_id || "SIDER 4.1"}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        leftIcon={<Link2 className="h-3.5 w-3.5" />}
+                        onClick={() => handleConfirmCatalogCandidate(cand.id)}
+                      >
+                        Confirm
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {medicine.catalogDrugId && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={siderSearch}
+                      onChange={(e) => {
+                        setSiderSearch(e.target.value);
+                        setSiderPage(1);
+                      }}
+                      placeholder="Filter documented side effects..."
+                      className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488]"
+                    />
+                  </div>
+                  <span className="text-xs text-[#64748B]">
+                    {siderTotal} documented PT concepts
+                  </span>
+                </div>
+
+                {siderLoading ? (
+                  <p className="py-4 text-center text-xs text-[#64748B]">
+                    Loading SIDER 4.1 side effects...
+                  </p>
+                ) : siderError ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-[#EF4444]">
+                    {siderError}
+                  </div>
+                ) : siderEffects.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-[#64748B]">
+                    No documented side effects matched your filter.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                    {siderEffects.map((item) => {
+                      const freqs = Array.isArray(item.frequencies) ? item.frequencies : [];
+                      const primaryFreq = freqs[0] || null;
+                      return (
+                        <div
+                          key={item.side_effect_id || item.side_effect_name}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#0F172A]">
+                              {item.side_effect_name}
+                            </p>
+                            {item.meddra_umls_id && (
+                              <p className="text-[11px] text-[#64748B]">
+                                MedDRA UMLS: {item.meddra_umls_id} · Source: SIDER 4.1
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {primaryFreq ? (
+                              <Badge variant="info">
+                                {primaryFreq.frequency_category || "Reported"}
+                                {primaryFreq.frequency_display
+                                  ? ` (${primaryFreq.frequency_display})`
+                                  : ""}
+                              </Badge>
+                            ) : (
+                              <Badge variant="neutral">Frequency not reported</Badge>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {siderTotal > 6 && (
+                  <div className="flex items-center justify-between text-xs text-[#64748B]">
+                    <span>
+                      Page {siderPage} of {Math.max(1, Math.ceil(siderTotal / 6))}
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={siderPage <= 1}
+                        onClick={() => setSiderPage((p) => Math.max(1, p - 1))}
+                      >
+                        Previous
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={siderPage >= Math.ceil(siderTotal / 6)}
+                        onClick={() => setSiderPage((p) => p + 1)}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 flex items-start gap-2.5">
               <ShieldAlert className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5" />
               <p className="text-xs text-[#64748B]">
-                MedAware never diagnoses conditions or confirms side effects. Always consult a healthcare professional before adjusting or stopping any medicine.
+                SIDER 4.1 reference data is for educational awareness only and does not confirm that a medication caused a symptom. Always consult a healthcare professional before adjusting or stopping any medicine.
               </p>
             </div>
           </CardContent>

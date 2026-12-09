@@ -19,6 +19,7 @@ import {
   Table2,
 } from "lucide-react";
 import { EditSymptomModal } from "../components/symptoms/EditSymptomModal";
+import { SiderSideEffectCheckCard } from "../components/symptoms/SiderSideEffectCheckCard";
 import { SymptomDetailsModal } from "../components/symptoms/SymptomDetailsModal";
 import {
   Badge,
@@ -294,6 +295,8 @@ export default function SymptomHistoryPage() {
           </Button>
         </div>
       </section>
+
+      <SiderSideEffectCheckCard />
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
