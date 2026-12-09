@@ -77,6 +77,12 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
         "/api/v1/medicines/{medicine_id}/restore",
         "/api/v1/profile",
         "/api/v1/ready",
+        "/api/v1/schedules",
+        "/api/v1/schedules/summary",
+        "/api/v1/schedules/{schedule_id}",
+        "/api/v1/schedules/{schedule_id}/cancel",
+        "/api/v1/schedules/{schedule_id}/pause",
+        "/api/v1/schedules/{schedule_id}/resume",
     ]
     assert spec["paths"]["/api/v1/auth/me"]["get"]["security"] == [{"BearerAuth": []}]
     assert "get" in spec["paths"]["/api/v1/profile"]

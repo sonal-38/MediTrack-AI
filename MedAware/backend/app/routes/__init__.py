@@ -5,6 +5,7 @@ from flask import Flask
 from app.routes.health_routes import health_bp, root_bp
 from app.routes.medicine_routes import medicine_bp
 from app.routes.profile_routes import profile_bp
+from app.routes.schedule_routes import schedule_bp
 
 
 def register_blueprints(app: Flask) -> None:
@@ -13,3 +14,4 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(health_bp)
     app.register_blueprint(profile_bp)
     app.register_blueprint(medicine_bp)
+    app.register_blueprint(schedule_bp)
