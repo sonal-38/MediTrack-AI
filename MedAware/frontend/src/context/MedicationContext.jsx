@@ -55,7 +55,6 @@ import {
   removeSymptomRecord as removeSymptomRecordService,
   updateSymptomFromDraftEdit,
   updateSymptomRecord as updateSymptomRecordService,
-  upsertSymptomsFromExtraction,
 } from "../services/symptomService";
 import {
   buildReportSnapshot,
@@ -246,12 +245,13 @@ export function MedicationProvider({ children }) {
         if (isAuthenticated && user?.id) {
           await refreshRealSchedulingAndDoses();
           const initialConsultations = await getConsultations();
+          const initialSymptoms = await getSymptoms().catch(() => []);
           const syncedNotifs = syncConsultationFollowUpNotifications(
             initialConsultations,
             todayIso
           );
           if (!active) return;
-          setSymptomReports(getSymptoms());
+          setSymptomReports(initialSymptoms);
           setGeneratedReports(getGeneratedReports());
           setConsultations(initialConsultations);
           setNotifications(syncedNotifs);
@@ -270,7 +270,7 @@ export function MedicationProvider({ children }) {
           setSchedules(data.schedules);
           setDoseLogs(data.doseLogs);
           setPreferences(data.preferences);
-          setSymptomReports(getSymptoms());
+          setSymptomReports([]);
           setGeneratedReports(getGeneratedReports());
           setConsultations(initialConsultations);
           setNotifications(syncedNotifs);
@@ -556,69 +556,59 @@ export function MedicationProvider({ children }) {
     setNotifications(next);
   }, []);
 
-  const addSymptomReport = useCallback(
-    (payload) => {
-      const updatedList = addManualSymptomRecord(payload, medicines);
-      setSymptomReports(updatedList);
-      return updatedList[0];
-    },
-    [medicines]
-  );
-
-  const syncExtractedSymptoms = useCallback((extractionPayload) => {
-    const updatedList = upsertSymptomsFromExtraction(extractionPayload);
-    setSymptomReports(updatedList);
-    return updatedList;
+  const refreshSymptoms = useCallback(async () => {
+    const nextList = await getSymptoms();
+    setSymptomReports(nextList);
+    return nextList;
   }, []);
 
-  const confirmExtractedSymptomGroup = useCallback((draftGroupId) => {
-    const updatedList = confirmSymptomDraftGroup(draftGroupId);
-    setSymptomReports(updatedList);
-    return updatedList;
-  }, []);
+  const addSymptomReport = useCallback(async (payload) => {
+    const created = await addManualSymptomRecord(payload);
+    await refreshSymptoms();
+    return created;
+  }, [refreshSymptoms]);
 
-  const discardExtractedSymptomGroup = useCallback((draftGroupId) => {
-    const updatedList = discardSymptomDraftGroup(draftGroupId);
-    setSymptomReports(updatedList);
-    return updatedList;
-  }, []);
+  const syncExtractedSymptoms = useCallback(async () => {
+    return refreshSymptoms();
+  }, [refreshSymptoms]);
+
+  const confirmExtractedSymptomGroup = useCallback(async (symptomIds) => {
+    await confirmSymptomDraftGroup(symptomIds);
+    return refreshSymptoms();
+  }, [refreshSymptoms]);
+
+  const discardExtractedSymptomGroup = useCallback(async (symptomIds) => {
+    await discardSymptomDraftGroup(symptomIds);
+    return refreshSymptoms();
+  }, [refreshSymptoms]);
 
   const updateExtractedSymptomDraft = useCallback(
-    (draftGroupId, symptomKey, updatedFields) => {
-      const updatedList = updateSymptomFromDraftEdit(
-        draftGroupId,
-        symptomKey,
-        updatedFields
-      );
-      setSymptomReports(updatedList);
-      return updatedList;
+    async (symptomId, _symptomKey, updatedFields) => {
+      await updateSymptomFromDraftEdit(symptomId, updatedFields);
+      return refreshSymptoms();
     },
-    []
+    [refreshSymptoms]
   );
 
-  const updateSymptomRecord = useCallback((id, updates) => {
-    const updatedList = updateSymptomRecordService(id, updates);
-    setSymptomReports(updatedList);
-    return updatedList;
-  }, []);
+  const updateSymptomRecord = useCallback(async (id, updates) => {
+    await updateSymptomRecordService(id, updates);
+    return refreshSymptoms();
+  }, [refreshSymptoms]);
 
-  const removeSymptomRecord = useCallback((id) => {
-    const updatedList = removeSymptomRecordService(id);
-    setSymptomReports(updatedList);
-    return updatedList;
-  }, []);
+  const removeSymptomRecord = useCallback(async (id) => {
+    await removeSymptomRecordService(id);
+    return refreshSymptoms();
+  }, [refreshSymptoms]);
 
-  const markSymptomOngoing = useCallback((id) => {
-    const updatedList = markSymptomOngoingService(id);
-    setSymptomReports(updatedList);
-    return updatedList;
-  }, []);
+  const markSymptomOngoing = useCallback(async (id) => {
+    await markSymptomOngoingService(id);
+    return refreshSymptoms();
+  }, [refreshSymptoms]);
 
-  const markSymptomResolved = useCallback((id) => {
-    const updatedList = markSymptomResolvedService(id);
-    setSymptomReports(updatedList);
-    return updatedList;
-  }, []);
+  const markSymptomResolved = useCallback(async (id) => {
+    await markSymptomResolvedService(id);
+    return refreshSymptoms();
+  }, [refreshSymptoms]);
 
   const generateDoctorReport = useCallback(
     (config) => {
