@@ -1,5 +1,6 @@
 """User-scoped Supabase repository for medication schedules and timings."""
 
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.middleware.error_handler import UnauthorizedException
@@ -326,5 +327,55 @@ def get_schedule_summary(user_context: Dict[str, Any]) -> Dict[str, Any]:
             "cancelled_schedules": sum(1 for r in sched_rows if r.get("status") == "cancelled"),
             "unscheduled_active_medicines": unscheduled_active_meds,
         }
+
+    return execute_supabase_operation(_run)
+
+
+def cancel_future_unrecorded_doses(
+    user_context: Dict[str, Any],
+    schedule_id: str,
+    now_utc: Optional[datetime] = None,
+) -> int:
+    """Cancel only future upcoming doses (> now_utc), preserving due & historical records."""
+    user_id, access_token = _unpack_user_context(user_context)
+    client = create_user_supabase_client(access_token)
+    cutoff = now_utc or datetime.now(timezone.utc)
+    if cutoff.tzinfo is None:
+        cutoff = cutoff.replace(tzinfo=timezone.utc)
+    cutoff_iso = cutoff.astimezone(timezone.utc).isoformat()
+
+    def _run() -> int:
+        resp = (
+            client.table("dose_records")
+            .update({"status": "cancelled"})
+            .eq("user_id", user_id)
+            .eq("schedule_id", schedule_id)
+            .eq("status", "upcoming")
+            .gt("scheduled_at", cutoff_iso)
+            .execute()
+        )
+        rows = getattr(resp, "data", None) or []
+        return len(rows)
+
+    return execute_supabase_operation(_run)
+
+
+def list_active_medicine_schedule_ids(
+    user_context: Dict[str, Any], medicine_id: str
+) -> List[str]:
+    """Return IDs of active/upcoming/paused schedules for a medicine."""
+    user_id, access_token = _unpack_user_context(user_context)
+    client = create_user_supabase_client(access_token)
+
+    def _run() -> List[str]:
+        resp = (
+            client.table("medication_schedules")
+            .select("id")
+            .eq("user_id", user_id)
+            .eq("medicine_id", medicine_id)
+            .in_("status", ["active", "upcoming", "paused"])
+            .execute()
+        )
+        return [r["id"] for r in (getattr(resp, "data", None) or []) if r.get("id")]
 
     return execute_supabase_operation(_run)

@@ -363,7 +363,18 @@ def archive_medicine_endpoint(medicine_id: str) -> JsonResult:
         schema:
           $ref: '#/definitions/ErrorResponse'
     """
-    archived = archive_user_medicine(_build_user_context(), medicine_id)
+    confirm_flag = str(request.args.get("confirm_stop_schedules", "")).strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    if not confirm_flag and request.is_json:
+        body = request.get_json(silent=True) or {}
+        if isinstance(body, dict):
+            confirm_flag = bool(body.get("confirm_stop_schedules", False))
+    archived = archive_user_medicine(
+        _build_user_context(), medicine_id, confirm_stop_schedules=confirm_flag
+    )
     return ok_response(
         data={"medicine": archived},
         message="Medicine archived successfully",

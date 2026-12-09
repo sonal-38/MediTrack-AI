@@ -1,6 +1,6 @@
 """Business logic service for medication scheduling and lifecycle management."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 import math
 from typing import Any, Dict, Optional
 import uuid
@@ -14,6 +14,7 @@ from app.middleware.error_handler import (
 from app.repositories.medicine_repository import get_medicine_by_id
 from app.services.dose_generation_service import generate_doses_for_schedule
 from app.repositories.schedule_repository import (
+    cancel_future_unrecorded_doses,
     create_schedule_with_times,
     find_overlapping_schedules,
     get_schedule_by_id as repo_get_schedule_by_id,
@@ -233,10 +234,24 @@ def update_schedule(
             message="Medication schedule was not found.",
             code="SCHEDULE_NOT_FOUND",
         )
+
+    effective_now = now_utc or datetime.now(timezone.utc)
+    cancelled_count = cancel_future_unrecorded_doses(
+        user_context, existing["id"], now_utc=effective_now
+    )
+    generated_count = 0
+    if updated.get("status") == "active":
+        generated = generate_doses_for_schedule(
+            user_context=user_context,
+            schedule=updated,
+            now_utc=effective_now,
+        )
+        generated_count = len(generated)
+
     return {
         "schedule": updated,
-        "generated_doses_count": 0,
-        "cancelled_future_doses_count": 0,
+        "generated_doses_count": generated_count,
+        "cancelled_future_doses_count": cancelled_count,
     }
 
 
@@ -245,8 +260,7 @@ def pause_schedule(
     schedule_id: str,
     now_utc: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """Pause an active schedule while preserving history."""
-    _ = now_utc
+    """Pause an active schedule, cancel future unrecorded doses, and preserve history."""
     existing = get_schedule_by_id(user_context, schedule_id)
     if existing["status"] == "cancelled":
         raise ConflictException(
@@ -256,8 +270,12 @@ def pause_schedule(
     if existing["status"] == "paused":
         return {"schedule": existing, "cancelled_future_doses_count": 0}
 
+    effective_now = now_utc or datetime.now(timezone.utc)
     updated = update_schedule_status(user_context, existing["id"], "paused")
-    return {"schedule": updated, "cancelled_future_doses_count": 0}
+    cancelled_count = cancel_future_unrecorded_doses(
+        user_context, existing["id"], now_utc=effective_now
+    )
+    return {"schedule": updated, "cancelled_future_doses_count": cancelled_count}
 
 
 def resume_schedule(
@@ -265,8 +283,7 @@ def resume_schedule(
     schedule_id: str,
     now_utc: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """Resume a paused schedule without generating missed doses for the paused period."""
-    _ = now_utc
+    """Resume a paused schedule and generate future doses strictly from now onward."""
     existing = get_schedule_by_id(user_context, schedule_id)
     if existing["status"] == "cancelled":
         raise ConflictException(
@@ -276,8 +293,18 @@ def resume_schedule(
     if existing["status"] == "active":
         return {"schedule": existing, "generated_doses_count": 0}
 
+    effective_now = now_utc or datetime.now(timezone.utc)
     updated = update_schedule_status(user_context, existing["id"], "active")
-    return {"schedule": updated, "generated_doses_count": 0}
+    generated = (
+        generate_doses_for_schedule(
+            user_context=user_context,
+            schedule=updated,
+            now_utc=effective_now,
+        )
+        if updated
+        else []
+    )
+    return {"schedule": updated, "generated_doses_count": len(generated)}
 
 
 def cancel_schedule(
@@ -285,14 +312,17 @@ def cancel_schedule(
     schedule_id: str,
     now_utc: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """Idempotently cancel a schedule while preserving medication history."""
-    _ = now_utc
+    """Idempotently cancel a schedule, cancel future unrecorded doses, and preserve history."""
     existing = get_schedule_by_id(user_context, schedule_id)
     if existing["status"] == "cancelled":
         return {"schedule": existing, "cancelled_future_doses_count": 0}
 
+    effective_now = now_utc or datetime.now(timezone.utc)
     updated = update_schedule_status(user_context, existing["id"], "cancelled")
-    return {"schedule": updated, "cancelled_future_doses_count": 0}
+    cancelled_count = cancel_future_unrecorded_doses(
+        user_context, existing["id"], now_utc=effective_now
+    )
+    return {"schedule": updated, "cancelled_future_doses_count": cancelled_count}
 
 
 def get_schedule_summary(user_context: Dict[str, Any]) -> Dict[str, Any]:

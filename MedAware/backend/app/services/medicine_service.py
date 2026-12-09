@@ -10,6 +10,8 @@ from app.middleware.error_handler import (
     NotFoundException,
     ValidationFailedException,
 )
+from app.repositories.schedule_repository import list_active_medicine_schedule_ids
+from app.services.schedule_service import cancel_schedule
 from app.repositories.medicine_repository import (
     archive_medicine,
     create_medicine,
@@ -131,21 +133,28 @@ def edit_medicine(
     return updated
 
 
-def archive_user_medicine(user_context: Dict[str, Any], medicine_id: str) -> Dict[str, Any]:
-    """Idempotently archive an owned medicine if no active schedules require explicit handling."""
+def archive_user_medicine(
+    user_context: Dict[str, Any],
+    medicine_id: str,
+    confirm_stop_schedules: bool = False,
+) -> Dict[str, Any]:
+    """Idempotently archive an owned medicine, requiring confirmation if active schedules exist."""
     existing = get_medicine_detail(user_context, medicine_id)
     if existing.get("status") == "archived":
         return existing
 
     if has_active_schedules(user_context, existing["id"]):
-        raise ConflictException(
-            message=(
-                "This medicine currently has active, upcoming, or paused schedules. "
-                "Pause or complete existing schedules before archiving."
-            ),
-            code="ACTIVE_SCHEDULES_EXIST",
-            details=[{"recommendation": "manage_schedules_first"}],
-        )
+        if not confirm_stop_schedules:
+            raise ConflictException(
+                message=(
+                    "This medicine currently has active, upcoming, or paused schedules. "
+                    "Confirm stopping active schedules (confirm_stop_schedules=true) before archiving."
+                ),
+                code="ACTIVE_SCHEDULES_EXIST",
+                details=[{"recommendation": "confirm_stop_schedules"}],
+            )
+        for sched_id in list_active_medicine_schedule_ids(user_context, existing["id"]):
+            cancel_schedule(user_context, sched_id)
 
     archived = archive_medicine(user_context, existing["id"])
     if archived is None:
