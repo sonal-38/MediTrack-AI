@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
   CalendarDays,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   History,
   RotateCcw,
@@ -21,8 +23,11 @@ import {
   CardSkeleton,
   EmptyState,
 } from "../components/ui";
+import { useAuth } from "../hooks/useAuth";
 import { useMedication } from "../hooks/useMedication";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { getAdherenceSummary } from "../services/adherenceService";
+import { getDoseHistory } from "../services/doseService";
 import { cn } from "../utils/cn";
 import {
   addDaysIso,
@@ -33,6 +38,7 @@ import {
 
 export default function MedicationHistoryPage() {
   usePageTitle("Medication History");
+  const { user, isAuthenticated } = useAuth();
   const {
     medicines,
     doseLogs,
@@ -49,22 +55,84 @@ export default function MedicationHistoryPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState("table"); // table | calendar
   const [correctTarget, setCorrectTarget] = useState(null);
+  const [page, setPage] = useState(1);
 
-  const nowMinutes = getCurrentMinutesInTimezone(
-    preferences?.timezone || "Asia/Kolkata"
-  );
+  const [apiHistory, setApiHistory] = useState({
+    items: [],
+    total: 0,
+    totalPages: 0,
+  });
+  const [apiSummary, setApiSummary] = useState(null);
+  const [apiError, setApiError] = useState("");
+  const [historyTick, setHistoryTick] = useState(0);
+
+  const userTimezone = preferences?.timezone || "Asia/Kolkata";
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return undefined;
+    let active = true;
+    Promise.all([
+      getDoseHistory({
+        startDate: fromDate || undefined,
+        endDate: toDate || undefined,
+        medicineId: medicineFilter,
+        status: statusFilter,
+        search: searchQuery,
+        timezone: userTimezone,
+        page: viewMode === "calendar" ? 1 : page,
+        limit: viewMode === "calendar" ? 100 : 15,
+      }),
+      getAdherenceSummary({
+        startDate: fromDate || undefined,
+        endDate: toDate || undefined,
+        medicineId: medicineFilter,
+        timezone: userTimezone,
+      }),
+    ])
+      .then(([histRes, sumRes]) => {
+        if (!active) return;
+        setApiHistory(histRes);
+        setApiSummary(sumRes);
+        setApiError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setApiError(err?.message || "Unable to load medication history.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    isAuthenticated,
+    user?.id,
+    fromDate,
+    toDate,
+    medicineFilter,
+    statusFilter,
+    searchQuery,
+    userTimezone,
+    page,
+    viewMode,
+    historyTick,
+  ]);
+
+  const nowMinutes = getCurrentMinutesInTimezone(userTimezone);
 
   // Eligible historical & current-window doses (excludes future doses and cancelled doses)
   const eligibleFilteredRecords = useMemo(() => {
+    if (isAuthenticated && user?.id) {
+      return (apiHistory.items || []).filter(
+        (d) => (d.effectiveStatus || d.status) !== "cancelled"
+      );
+    }
+
     const q = searchQuery.trim().toLowerCase();
 
     return doseLogs
       .filter((d) => {
         const status = d.effectiveStatus || d.status;
         if (status === "cancelled") return false;
-        // Exclude future dates
         if (d.scheduledDate > todayIso) return false;
-        // Exclude today's upcoming slots that haven't reached their scheduled time yet
         if (
           d.scheduledDate === todayIso &&
           status === "upcoming" &&
@@ -98,6 +166,9 @@ export default function MedicationHistoryPage() {
         );
       });
   }, [
+    isAuthenticated,
+    user?.id,
+    apiHistory.items,
     doseLogs,
     todayIso,
     nowMinutes,
@@ -110,6 +181,16 @@ export default function MedicationHistoryPage() {
 
   // Adherence stats over the filtered date/medicine scope (before status filter narrows)
   const stats = useMemo(() => {
+    if (isAuthenticated && user?.id && apiSummary) {
+      return {
+        totalScheduled: apiSummary.total_eligible_doses ?? 0,
+        taken: apiSummary.taken_doses ?? 0,
+        missed: apiSummary.missed_doses ?? 0,
+        skipped: apiSummary.skipped_doses ?? 0,
+        adherenceDisplay: apiSummary.adherence_display || "N/A",
+      };
+    }
+
     const scope = doseLogs.filter((d) => {
       const status = d.effectiveStatus || d.status;
       if (status === "cancelled") return false;
@@ -133,11 +214,21 @@ export default function MedicationHistoryPage() {
     const taken = scope.filter((d) => d.effectiveStatus === "taken").length;
     const missed = scope.filter((d) => d.effectiveStatus === "missed").length;
     const skipped = scope.filter((d) => d.effectiveStatus === "skipped").length;
-    const adherencePercentage =
-      totalScheduled > 0 ? Math.round((taken / totalScheduled) * 100) : 0;
+    const adherenceDisplay =
+      totalScheduled > 0 ? `${Math.round((taken / totalScheduled) * 100)}%` : "N/A";
 
-    return { totalScheduled, taken, missed, skipped, adherencePercentage };
-  }, [doseLogs, todayIso, nowMinutes, fromDate, toDate, medicineFilter]);
+    return { totalScheduled, taken, missed, skipped, adherenceDisplay };
+  }, [
+    isAuthenticated,
+    user?.id,
+    apiSummary,
+    doseLogs,
+    todayIso,
+    nowMinutes,
+    fromDate,
+    toDate,
+    medicineFilter,
+  ]);
 
   const summaryCards = [
     {
@@ -166,7 +257,7 @@ export default function MedicationHistoryPage() {
     },
     {
       label: "Adherence percentage",
-      value: `${stats.adherencePercentage}%`,
+      value: stats.adherenceDisplay,
       icon: TrendingUp,
       iconClass: "bg-amber-50 text-[#F59E0B]",
     },
@@ -368,10 +459,19 @@ export default function MedicationHistoryPage() {
         </div>
       </Card>
 
+      {apiError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {apiError}
+        </div>
+      )}
+
       {/* Main Content */}
       {viewMode === "calendar" ? (
         <MonthlyCalendar
-          doseLogs={doseLogs}
+          doseLogs={isAuthenticated && user?.id ? apiHistory.items : doseLogs}
           todayIso={todayIso}
           onSelectAction={(dose) => setCorrectTarget(dose)}
         />
@@ -458,6 +558,35 @@ export default function MedicationHistoryPage() {
               </tbody>
             </table>
           </div>
+          {isAuthenticated && user?.id && apiHistory.totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-slate-200 bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
+              <span>
+                Showing page {page} of {apiHistory.totalPages} ({apiHistory.total} total)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  leftIcon={<ChevronLeft className="h-3.5 w-3.5" />}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= apiHistory.totalPages}
+                  rightIcon={<ChevronRight className="h-3.5 w-3.5" />}
+                  onClick={() =>
+                    setPage((p) => Math.min(apiHistory.totalPages, p + 1))
+                  }
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </Card>
       )}
 
@@ -465,7 +594,11 @@ export default function MedicationHistoryPage() {
         dose={correctTarget}
         isOpen={Boolean(correctTarget)}
         onClose={() => setCorrectTarget(null)}
-        onSave={updateDoseStatus}
+        onSave={async (doseId, payload) => {
+          const updated = await updateDoseStatus(doseId, payload);
+          setHistoryTick((t) => t + 1);
+          return updated;
+        }}
       />
     </motion.div>
   );
