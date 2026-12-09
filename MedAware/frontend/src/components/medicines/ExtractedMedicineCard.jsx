@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   Edit3,
+  FileText,
   Pill,
   Save,
   X,
@@ -17,26 +19,45 @@ export function ExtractedMedicineCard({
   onReject,
   onUpdate,
 }) {
+  const itemKey = item.itemId || item.tempId;
+  const currentName = item.medicineName ?? item.name ?? "";
+  const currentForm = item.medicineForm || item.form || "tablet";
+
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState({
-    name: item.name || "",
+    medicineName: currentName,
     genericName: item.genericName || "",
     strength: item.strength || "",
-    quantity: item.quantity || "",
-    form: item.form || "Tablet",
+    medicineForm: currentForm,
+    prescribedDosage: item.prescribedDosage || "",
+    frequencyText: item.frequencyText || "",
+    durationText: item.durationText || "",
+    quantity: item.quantity ?? "",
+    foodInstruction: item.foodInstruction || "",
+    instructions: item.instructions || "",
   });
   const [nameError, setNameError] = useState("");
 
+  const uncertainSet = new Set(item.uncertainFields || []);
+  const hasMissingName = !currentName.trim();
   const needsReview =
-    item.reviewRequired || !item.strength?.trim() || !item.genericName?.trim();
+    hasMissingName ||
+    item.needsReview ||
+    uncertainSet.size > 0 ||
+    !item.strength?.trim();
 
   const handleOpenEdit = () => {
     setDraft({
-      name: item.name || "",
+      medicineName: currentName,
       genericName: item.genericName || "",
       strength: item.strength || "",
-      quantity: item.quantity || "",
-      form: item.form || "Tablet",
+      medicineForm: currentForm,
+      prescribedDosage: item.prescribedDosage || "",
+      frequencyText: item.frequencyText || "",
+      durationText: item.durationText || "",
+      quantity: item.quantity ?? "",
+      foodInstruction: item.foodInstruction || "",
+      instructions: item.instructions || "",
     });
     setNameError("");
     setIsEditing(true);
@@ -44,20 +65,31 @@ export function ExtractedMedicineCard({
 
   const handleSaveEdit = (e) => {
     e.preventDefault();
-    if (!draft.name.trim()) {
-      setNameError("Medicine name is required.");
+    if (!draft.medicineName.trim()) {
+      setNameError("Medicine name is required before accepting.");
       return;
     }
-    onUpdate(item.tempId, {
-      ...draft,
-      name: draft.name.trim(),
+    onUpdate(itemKey, {
+      medicineName: draft.medicineName.trim(),
       genericName: draft.genericName.trim(),
       strength: draft.strength.trim(),
-      quantity: draft.quantity.trim(),
-      reviewRequired: !draft.strength.trim(),
+      medicineForm: draft.medicineForm || "tablet",
+      prescribedDosage: draft.prescribedDosage.trim(),
+      frequencyText: draft.frequencyText.trim(),
+      durationText: draft.durationText.trim(),
+      quantity: draft.quantity === "" ? "" : Number(draft.quantity),
+      foodInstruction: draft.foodInstruction.trim(),
+      instructions: draft.instructions.trim(),
+      needsReview: false,
+      uncertainFields: [],
     });
     setIsEditing(false);
   };
+
+  const displayOrNotSpecified = (val) =>
+    val !== null && val !== undefined && String(val).trim()
+      ? String(val)
+      : "Not specified";
 
   return (
     <Card
@@ -78,9 +110,9 @@ export function ExtractedMedicineCard({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               label="Medicine name"
-              value={draft.name}
+              value={draft.medicineName}
               onChange={(e) => {
-                setDraft((p) => ({ ...p, name: e.target.value }));
+                setDraft((p) => ({ ...p, medicineName: e.target.value }));
                 if (nameError) setNameError("");
               }}
               error={nameError}
@@ -88,7 +120,7 @@ export function ExtractedMedicineCard({
             />
             <Input
               label="Generic name"
-              placeholder="Optional"
+              placeholder="Not specified"
               value={draft.genericName}
               onChange={(e) =>
                 setDraft((p) => ({ ...p, genericName: e.target.value }))
@@ -99,7 +131,7 @@ export function ExtractedMedicineCard({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input
               label="Strength"
-              placeholder="e.g., 40 mg"
+              placeholder="e.g., 500 mg"
               value={draft.strength}
               onChange={(e) =>
                 setDraft((p) => ({ ...p, strength: e.target.value }))
@@ -107,7 +139,9 @@ export function ExtractedMedicineCard({
             />
             <Input
               label="Quantity"
-              placeholder="e.g., 30 tablets"
+              type="number"
+              min="0"
+              placeholder="e.g., 10"
               value={draft.quantity}
               onChange={(e) =>
                 setDraft((p) => ({ ...p, quantity: e.target.value }))
@@ -118,20 +152,68 @@ export function ExtractedMedicineCard({
                 Form
               </label>
               <select
-                value={draft.form}
+                value={draft.medicineForm}
                 onChange={(e) =>
-                  setDraft((p) => ({ ...p, form: e.target.value }))
+                  setDraft((p) => ({ ...p, medicineForm: e.target.value }))
                 }
                 className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#0F172A] focus:outline-none focus:border-[#0D9488] focus:ring-2 focus:ring-teal-100"
               >
                 {MEDICINE_FORMS.map((opt) => (
-                  <option key={opt} value={opt}>
+                  <option key={opt} value={opt.toLowerCase()}>
                     {opt}
                   </option>
                 ))}
+                <option value="other">Other</option>
               </select>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Prescribed dosage"
+              placeholder="e.g., 1 tablet"
+              value={draft.prescribedDosage}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, prescribedDosage: e.target.value }))
+              }
+            />
+            <Input
+              label="Frequency (reference only)"
+              placeholder="e.g., Twice daily"
+              value={draft.frequencyText}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, frequencyText: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Duration (reference only)"
+              placeholder="e.g., 5 days"
+              value={draft.durationText}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, durationText: e.target.value }))
+              }
+            />
+            <Input
+              label="Food instructions"
+              placeholder="e.g., After food"
+              value={draft.foodInstruction}
+              onChange={(e) =>
+                setDraft((p) => ({ ...p, foodInstruction: e.target.value }))
+              }
+            />
+          </div>
+
+          <Input
+            label="Additional instructions"
+            placeholder="Optional notes from prescription"
+            value={draft.instructions}
+            onChange={(e) =>
+              setDraft((p) => ({ ...p, instructions: e.target.value }))
+            }
+          />
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <Button
@@ -162,7 +244,7 @@ export function ExtractedMedicineCard({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="text-base font-bold text-[#0F172A]">
-                    {item.name}
+                    {hasMissingName ? "Unreadable Medicine Name" : currentName}
                   </h4>
                   {item.decision === "accepted" && (
                     <Badge variant="success" dot>
@@ -178,12 +260,14 @@ export function ExtractedMedicineCard({
                   {needsReview && (
                     <Badge variant="warning">Review Required</Badge>
                   )}
+                  {item.possibleDuplicate && (
+                    <Badge variant="warning">Possible Duplicate</Badge>
+                  )}
+                  <Badge variant="neutral">Page {item.pageNumber || 1}</Badge>
                 </div>
 
                 <p className="mt-1 text-xs text-[#64748B]">
-                  {item.genericName
-                    ? `Generic: ${item.genericName}`
-                    : "Generic name not found on bill"}
+                  Generic: {displayOrNotSpecified(item.genericName)}
                 </p>
               </div>
             </div>
@@ -199,25 +283,79 @@ export function ExtractedMedicineCard({
             </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-[#0F172A]">
-              Strength: {item.strength || "Missing — please verify"}
-            </span>
-            <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-[#64748B]">
-              Form: {item.form || "Tablet"}
-            </span>
-            {item.quantity && (
-              <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-[#64748B]">
-                Qty: {item.quantity}
-              </span>
-            )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+            <div
+              className={cn(
+                "rounded-lg px-2.5 py-1.5 border",
+                uncertainSet.has("strength")
+                  ? "border-amber-300 bg-amber-50 text-amber-900"
+                  : "border-slate-200 bg-slate-50 text-[#0F172A]"
+              )}
+            >
+              <span className="text-[#64748B]">Strength:</span>{" "}
+              <strong className="font-semibold">
+                {displayOrNotSpecified(item.strength)}
+              </strong>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[#0F172A]">
+              <span className="text-[#64748B]">Form:</span>{" "}
+              <strong className="font-semibold capitalize">
+                {displayOrNotSpecified(currentForm)}
+              </strong>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[#0F172A]">
+              <span className="text-[#64748B]">Quantity:</span>{" "}
+              <strong className="font-semibold">
+                {displayOrNotSpecified(item.quantity)}
+              </strong>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[#0F172A]">
+              <span className="text-[#64748B]">Dosage:</span>{" "}
+              <strong className="font-semibold">
+                {displayOrNotSpecified(item.prescribedDosage)}
+              </strong>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[#0F172A]">
+              <span className="text-[#64748B]">Frequency:</span>{" "}
+              <strong className="font-semibold">
+                {displayOrNotSpecified(item.frequencyText)}
+              </strong>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[#0F172A]">
+              <span className="text-[#64748B]">Duration / Food:</span>{" "}
+              <strong className="font-semibold">
+                {[item.durationText, item.foodInstruction]
+                  .filter(Boolean)
+                  .join(" • ") || "Not specified"}
+              </strong>
+            </div>
           </div>
 
-          {needsReview && item.decision !== "rejected" && (
-            <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 flex items-center gap-2 text-xs text-amber-800">
-              <AlertCircle className="h-4 w-4 text-[#F59E0B] shrink-0" />
+          {item.sourceText && (
+            <div className="rounded-lg border border-slate-200/80 bg-[#F8FAFC] px-3 py-2 flex items-start gap-2 text-xs text-[#64748B]">
+              <FileText className="h-3.5 w-3.5 text-[#0D9488] shrink-0 mt-0.5" />
               <span>
-                Incomplete details detected. Please review and edit against your original prescription before accepting.
+                <strong className="text-[#0F172A]">Original text:</strong>{" "}
+                {item.sourceText}
+              </span>
+            </div>
+          )}
+
+          {uncertainSet.size > 0 && (
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 flex items-center gap-2 text-xs text-amber-800">
+              <AlertTriangle className="h-4 w-4 text-[#F59E0B] shrink-0" />
+              <span>
+                Uncertain fields flagged by AI:{" "}
+                <strong>{Array.from(uncertainSet).join(", ")}</strong>. Please verify before accepting.
+              </span>
+            </div>
+          )}
+
+          {hasMissingName && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 flex items-center gap-2 text-xs text-red-700">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>
+                Medicine name is missing or unreadable. Click <strong>Edit</strong> to enter a verified name before accepting.
               </span>
             </div>
           )}
@@ -227,15 +365,16 @@ export function ExtractedMedicineCard({
               variant={item.decision === "rejected" ? "danger" : "outline"}
               size="sm"
               leftIcon={<X className="h-3.5 w-3.5" />}
-              onClick={() => onReject(item.tempId)}
+              onClick={() => onReject(itemKey)}
             >
               Reject
             </Button>
             <Button
               variant={item.decision === "accepted" ? "secondary" : "primary"}
               size="sm"
+              disabled={hasMissingName}
               leftIcon={<Check className="h-3.5 w-3.5" />}
-              onClick={() => onAccept(item.tempId)}
+              onClick={() => onAccept(itemKey)}
             >
               {item.decision === "accepted" ? "Accepted" : "Accept"}
             </Button>
