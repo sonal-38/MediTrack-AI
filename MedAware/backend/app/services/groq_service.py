@@ -2,7 +2,7 @@
 
 import json
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from flask import current_app
 from openai import (
@@ -25,7 +25,11 @@ from app.middleware.error_handler import (
 from app.services.image_processing_service import PreparedPageImage
 
 
-def _get_groq_settings(*, require_vision: bool = True) -> Dict[str, Any]:
+def _get_groq_settings(
+    *,
+    require_vision: bool = True,
+    use_chat_limits: bool = False,
+) -> Dict[str, Any]:
     api_key = str(current_app.config.get("GROQ_API_KEY") or "").strip()
     base_url = str(
         current_app.config.get("GROQ_BASE_URL")
@@ -33,10 +37,15 @@ def _get_groq_settings(*, require_vision: bool = True) -> Dict[str, Any]:
     ).strip()
     vision_model = str(current_app.config.get("GROQ_VISION_MODEL") or "").strip()
     text_model = str(current_app.config.get("GROQ_TEXT_MODEL") or "").strip()
-    timeout_seconds = int(
-        current_app.config.get("OCR_REQUEST_TIMEOUT_SECONDS") or 60
+    timeout_key = (
+        "CHAT_REQUEST_TIMEOUT_SECONDS"
+        if use_chat_limits
+        else "OCR_REQUEST_TIMEOUT_SECONDS"
     )
-    max_retries = max(0, min(int(current_app.config.get("OCR_MAX_RETRIES") or 2), 4))
+    retries_key = "CHAT_MAX_RETRIES" if use_chat_limits else "OCR_MAX_RETRIES"
+    timeout_seconds = int(current_app.config.get(timeout_key) or 60)
+    raw_retries = current_app.config.get(retries_key)
+    max_retries = max(0, min(int(2 if raw_retries is None else raw_retries), 4))
 
     if not api_key:
         raise ServiceUnavailableException(
@@ -246,26 +255,38 @@ def generate_text_json(
     system_prompt: str,
     user_prompt: str,
     temperature: float = 0.2,
+    history_messages: Optional[List[Dict[str, str]]] = None,
+    operation_label: str = "text_json",
+    use_chat_limits: bool = False,
 ) -> Dict[str, Any]:
-    """Reusable structured-JSON text completion method for future AI features."""
-    settings = _get_groq_settings(require_vision=False)
+    """Reusable structured-JSON text completion method for Groq text/chat features."""
+    settings = _get_groq_settings(
+        require_vision=False,
+        use_chat_limits=use_chat_limits,
+    )
     client = create_groq_client(
         settings["api_key"],
         settings["base_url"],
         settings["timeout_seconds"],
         settings["max_retries"],
     )
+    messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    if history_messages:
+        for msg in history_messages:
+            role = str(msg.get("role") or "").strip().lower()
+            content = str(msg.get("content") or "").strip()
+            if role in {"user", "assistant"} and content:
+                messages.append({"role": role, "content": content})
+    messages.append({"role": "user", "content": user_prompt})
+
     request_kwargs: Dict[str, Any] = {
         "model": settings["text_model"],
         "temperature": temperature,
         "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
+        "messages": messages,
     }
     return _execute_groq_completion(
         client,
         request_kwargs,
-        operation_label="text_json",
+        operation_label=operation_label,
     )

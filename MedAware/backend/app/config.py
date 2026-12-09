@@ -108,6 +108,16 @@ class BaseConfig:
             os.getenv("OCR_REQUEST_TIMEOUT_SECONDS"), 60
         )
         self.OCR_MAX_RETRIES = _parse_int(os.getenv("OCR_MAX_RETRIES"), 2)
+        self.CHAT_REQUEST_TIMEOUT_SECONDS = _parse_int(
+            os.getenv("CHAT_REQUEST_TIMEOUT_SECONDS"), 60
+        )
+        self.CHAT_MAX_RETRIES = _parse_int(os.getenv("CHAT_MAX_RETRIES"), 2)
+        self.CHAT_MAX_HISTORY_MESSAGES = _parse_int(
+            os.getenv("CHAT_MAX_HISTORY_MESSAGES"), 12
+        )
+        self.CHAT_MAX_MESSAGE_LENGTH = _parse_int(
+            os.getenv("CHAT_MAX_MESSAGE_LENGTH"), 4000
+        )
 
         # Optional future messaging integrations
         self.TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
