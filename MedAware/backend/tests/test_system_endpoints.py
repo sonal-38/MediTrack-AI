@@ -67,6 +67,11 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
     assert len(spec["tags"]) == 14
     assert sorted(spec["paths"].keys()) == [
         "/",
+        "/api/v1/adherence/by-medicine",
+        "/api/v1/adherence/daily",
+        "/api/v1/adherence/monthly",
+        "/api/v1/adherence/summary",
+        "/api/v1/adherence/weekly",
         "/api/v1/auth/me",
         "/api/v1/doses/history",
         "/api/v1/doses/today",

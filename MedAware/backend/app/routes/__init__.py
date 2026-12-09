@@ -2,6 +2,7 @@
 
 from flask import Flask
 
+from app.routes.adherence_routes import adherence_bp
 from app.routes.dose_routes import dose_bp
 from app.routes.health_routes import health_bp, root_bp
 from app.routes.medicine_routes import medicine_bp
@@ -17,3 +18,4 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(medicine_bp)
     app.register_blueprint(schedule_bp)
     app.register_blueprint(dose_bp)
+    app.register_blueprint(adherence_bp)
