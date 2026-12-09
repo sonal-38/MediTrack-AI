@@ -29,6 +29,11 @@ def _verify_twilio_request(expected_path_suffix: str) -> None:
             candidate_urls.append(base_clean)
         else:
             candidate_urls.append(f"{base_clean}/status")
+
+    forwarded_proto = (request.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip()
+    forwarded_host = (request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    if forwarded_proto and forwarded_host:
+        candidate_urls.append(f"{forwarded_proto}://{forwarded_host}{request.full_path.rstrip('?')}")
     candidate_urls.append(request.url)
 
     for url in candidate_urls:
