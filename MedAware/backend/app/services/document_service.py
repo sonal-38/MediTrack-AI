@@ -14,6 +14,10 @@ from app.repositories.document_repository import (
     get_document_by_id,
     get_documents,
 )
+from app.repositories.ocr_repository import (
+    get_extractions_for_document_ids,
+    get_latest_extraction_for_document,
+)
 from app.services.storage_service import (
     create_document_preview_url,
     delete_private_document,
@@ -81,6 +85,34 @@ def upload_medical_document(
     }
 
 
+def _attach_extraction_summary(
+    doc: Dict[str, Any], ext: Optional[Dict[str, Any]]
+) -> Dict[str, Any]:
+    enriched = dict(doc)
+    if not ext:
+        enriched["extraction_id"] = None
+        enriched["review_status"] = None
+        enriched["extracted_count"] = 0
+        enriched["confirmed_count"] = 0
+        enriched["error_code"] = None
+        return enriched
+
+    raw_data = ext.get("extracted_data") or {}
+    items = (
+        raw_data
+        if isinstance(raw_data, list)
+        else (raw_data.get("items") or raw_data.get("medicines") or [])
+    )
+    enriched["extraction_id"] = ext.get("id")
+    enriched["review_status"] = ext.get("review_status")
+    enriched["extracted_count"] = len(items)
+    enriched["confirmed_count"] = sum(
+        1 for i in items if i.get("confirmed_medicine_id")
+    )
+    enriched["error_code"] = ext.get("error_code")
+    return enriched
+
+
 def list_user_documents(
     user_context: Dict[str, Any],
     *,
@@ -91,9 +123,15 @@ def list_user_documents(
     safe_page = max(1, int(page))
     safe_limit = max(1, min(int(limit), 100))
     rows, total = get_documents(user_context, page=safe_page, limit=safe_limit)
+    doc_ids = [str(r["id"]) for r in rows if r.get("id")]
+    ext_map = get_extractions_for_document_ids(user_context, doc_ids)
+    enriched_rows = [
+        _attach_extraction_summary(r, ext_map.get(str(r.get("id"))))
+        for r in rows
+    ]
     total_pages = math.ceil(total / safe_limit) if total > 0 else 0
     return {
-        "items": rows,
+        "items": enriched_rows,
         "page": safe_page,
         "limit": safe_limit,
         "total": total,
@@ -110,7 +148,8 @@ def get_user_document(user_context: Dict[str, Any], document_id: str) -> Dict[st
             message="Medical document was not found.",
             code="DOCUMENT_NOT_FOUND",
         )
-    return row
+    ext = get_latest_extraction_for_document(user_context, valid_id)
+    return _attach_extraction_summary(row, ext)
 
 
 def get_document_preview(
