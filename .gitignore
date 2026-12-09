@@ -37,6 +37,11 @@ reports/*.pdf
 *.pdf
 !MedAware/frontend/public/**/*.pdf
 
+# SIDER raw datasets & generated processed outputs (do not commit raw datasets without license review)
+MedAware/backend/data/sider/
+MedAware/backend/data/processed/
+MedAware/backend/data/reports/
+
 # Node & Frontend build artifacts
 node_modules/
 **/node_modules/
