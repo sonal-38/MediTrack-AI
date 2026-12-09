@@ -148,15 +148,25 @@ def _execute_groq_completion(
         }
     except ServiceUnavailableException:
         raise
-    except (AuthenticationError, PermissionDeniedError) as exc:
+    except AuthenticationError as exc:
         current_app.logger.error(
-            "Groq %s failed with auth/permission error (%s)",
+            "Groq %s failed with auth error (%s)",
             operation_label,
             type(exc).__name__,
         )
         raise ServiceUnavailableException(
             message="Groq API authentication failed. Please check backend GROQ_API_KEY configuration.",
             code="GROQ_AUTH_ERROR",
+        ) from exc
+    except PermissionDeniedError as exc:
+        current_app.logger.error(
+            "Groq %s failed with permission error (%s)",
+            operation_label,
+            type(exc).__name__,
+        )
+        raise ServiceUnavailableException(
+            message="Configured Groq model is blocked or not permitted on this Groq organization. Check GROQ_TEXT_MODEL or Groq Console limits.",
+            code="GROQ_MODEL_PERMISSION_DENIED",
         ) from exc
     except (NotFoundError, BadRequestError) as exc:
         current_app.logger.warning(

@@ -93,7 +93,7 @@ class BaseConfig:
             os.getenv("GROQ_VISION_MODEL") or "qwen/qwen3.8-27b"
         ).strip()
         self.GROQ_TEXT_MODEL = (
-            os.getenv("GROQ_TEXT_MODEL") or "openai/gpt-oss-20b"
+            os.getenv("GROQ_TEXT_MODEL") or "qwen/qwen3.8-27b"
         ).strip()
         self.OCR_MAX_FILE_SIZE_MB = _parse_int(
             os.getenv("OCR_MAX_FILE_SIZE_MB"), 10
