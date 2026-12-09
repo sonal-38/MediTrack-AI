@@ -68,6 +68,13 @@ def test_swagger_ui_and_openapi_spec_are_available(client: FlaskClient) -> None:
     assert sorted(spec["paths"].keys()) == [
         "/",
         "/api/v1/auth/me",
+        "/api/v1/doses/history",
+        "/api/v1/doses/today",
+        "/api/v1/doses/upcoming",
+        "/api/v1/doses/{dose_id}",
+        "/api/v1/doses/{dose_id}/correct",
+        "/api/v1/doses/{dose_id}/skipped",
+        "/api/v1/doses/{dose_id}/taken",
         "/api/v1/health",
         "/api/v1/info",
         "/api/v1/medicines",
