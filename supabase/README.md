@@ -20,6 +20,7 @@ Apply files strictly in numerical order inside `supabase/migrations/`:
 12. `011_medicine_refinements.sql` — Additive medicine search, source summary, and symptom-reference deletion-check indexes.
 13. `012_schedule_dose_refinements.sql` — Adds `cancelled` schedule status, `dose_records` medicine/dosage snapshots, `corrected_at` & `status_history` audit trail, and status/history indexes.
 14. `013_ocr_documents_refinements.sql` — Adds `document_type`, `updated_at`, and `completed` status to `medical_documents`; `model_name`, `error_code`, and standardized `review_status` to `ocr_extractions`; and idempotent OCR confirmation uniqueness index on `medicines`.
+15. `014_sider_reference_schema.sql` — Refines `drug_catalog` & `drug_side_effects` and adds `side_effect_catalog`, `drug_side_effect_frequencies`, `drug_aliases`, `side_effect_aliases`, `dataset_imports`, medicine `catalog_drug_id` mapping, and read-only RLS policies.
 
 ## How to Apply Migrations
 
