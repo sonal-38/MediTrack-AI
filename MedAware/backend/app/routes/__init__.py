@@ -9,6 +9,7 @@ from app.routes.medicine_routes import medicine_bp
 from app.routes.ocr_routes import documents_bp, ocr_bp
 from app.routes.profile_routes import profile_bp
 from app.routes.schedule_routes import schedule_bp
+from app.routes.side_effect_routes import drugs_bp, side_effects_bp
 
 
 def register_blueprints(app: Flask) -> None:
@@ -22,3 +23,5 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(adherence_bp)
     app.register_blueprint(documents_bp)
     app.register_blueprint(ocr_bp)
+    app.register_blueprint(drugs_bp)
+    app.register_blueprint(side_effects_bp)

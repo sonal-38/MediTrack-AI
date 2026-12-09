@@ -15,7 +15,7 @@ API_TAGS = [
     {"name": "Dose Tracking", "description": "Daily dose tracking, status updates, corrections & history"},
     {"name": "AI Assistant", "description": "Reserved for Gemini clinical Q&A assistant"},
     {"name": "Symptoms", "description": "Reserved for patient symptom episode tracking"},
-    {"name": "Side Effects", "description": "Reserved for SIDER side-effect associations"},
+    {"name": "Side Effects", "description": "SIDER 4.1 drug catalog lookup and deterministic symptom-side-effect matching"},
     {"name": "Analytics", "description": "Medication adherence analytics and trend reporting"},
     {"name": "Reports", "description": "Reserved for exportable doctor consultation reports"},
     {"name": "Notifications", "description": "Reserved for reminders and WhatsApp alerts"},
@@ -480,6 +480,28 @@ def build_swagger_template(app: Flask) -> Dict[str, Any]:
                     "items": {
                         "type": "array",
                         "items": {"$ref": "#/definitions/OCRReviewItemUpdate"},
+                    },
+                },
+            },
+            "CatalogMappingUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "catalog_drug_id": {"type": "string", "format": "uuid", "x-nullable": True},
+                    "mapping_status": {
+                        "type": "string",
+                        "enum": ["confirmed", "manual_entry", "unmapped"],
+                        "default": "confirmed",
+                    },
+                },
+            },
+            "SideEffectMatchRequest": {
+                "type": "object",
+                "required": ["symptoms"],
+                "properties": {
+                    "symptoms": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "example": ["headache", "feeling dizzy"],
                     },
                 },
             },

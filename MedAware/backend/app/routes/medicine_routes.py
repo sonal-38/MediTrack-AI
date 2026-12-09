@@ -10,6 +10,11 @@ from app.schemas.medicine_schema import (
     MedicineFilter,
     MedicineUpdate,
 )
+from app.schemas.side_effect_schema import CatalogMappingUpdateRequest
+from app.services.drug_normalization_service import (
+    resolve_user_medicine,
+    update_medicine_catalog_mapping,
+)
 from app.services.medicine_service import (
     add_medicine,
     archive_user_medicine,
@@ -483,3 +488,97 @@ def delete_medicine_endpoint(medicine_id: str) -> JsonResult:
         data=deleted,
         message="Medicine permanently deleted",
     )
+
+
+@medicine_bp.post("/<medicine_id>/resolve")
+@require_auth
+def resolve_medicine_endpoint(medicine_id: str) -> JsonResult:
+    """Resolve an owned medicine against the SIDER drug catalog
+    ---
+    tags:
+      - Medicines
+      - Side Effects
+    security:
+      - BearerAuth: []
+    summary: Resolve an owned medicine's name or generic name to SIDER drug_catalog candidates
+    parameters:
+      - in: path
+        name: medicine_id
+        required: true
+        type: string
+        format: uuid
+    responses:
+      200:
+        description: Resolution candidates returned
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      400:
+        description: Invalid UUID format
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      401:
+        description: Missing, expired, or invalid Bearer token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      404:
+        description: Medicine not found or inaccessible
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    result = resolve_user_medicine(_build_user_context(), medicine_id)
+    return ok_response(data=result, message="Medicine catalog resolution completed")
+
+
+@medicine_bp.patch("/<medicine_id>/catalog-mapping")
+@require_auth
+def update_medicine_catalog_mapping_endpoint(medicine_id: str) -> JsonResult:
+    """Confirm or update a medicine's SIDER catalog mapping
+    ---
+    tags:
+      - Medicines
+      - Side Effects
+    security:
+      - BearerAuth: []
+    summary: Confirm a verified SIDER drug_catalog mapping or mark as manual_entry/unmapped
+    parameters:
+      - in: path
+        name: medicine_id
+        required: true
+        type: string
+        format: uuid
+      - in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CatalogMappingUpdateRequest'
+    responses:
+      200:
+        description: Medicine catalog mapping updated
+        schema:
+          $ref: '#/definitions/SuccessResponse'
+      400:
+        description: Invalid UUID or malformed JSON
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      401:
+        description: Missing, expired, or invalid Bearer token
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      404:
+        description: Medicine or catalog drug not found
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+      422:
+        description: Validation failed
+        schema:
+          $ref: '#/definitions/ErrorResponse'
+    """
+    payload = parse_json_body()
+    validated = validate_schema(CatalogMappingUpdateRequest, payload)
+    updated = update_medicine_catalog_mapping(
+        _build_user_context(),
+        medicine_id,
+        catalog_drug_id=validated.catalog_drug_id,
+        mapping_status=validated.mapping_status,
+    )
+    return ok_response(data=updated, message="Medicine catalog mapping updated")
