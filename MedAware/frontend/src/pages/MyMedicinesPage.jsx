@@ -16,6 +16,7 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
+import { MedicalDocumentsSection } from "../components/medicines/MedicalDocumentsSection";
 import { MedicineCard } from "../components/medicines/MedicineCard";
 import { MedicineFormModal } from "../components/medicines/MedicineFormModal";
 import { MEDICINE_FORMS } from "../data/mockData";
@@ -569,6 +570,9 @@ export default function MyMedicinesPage() {
           )}
         </>
       )}
+
+      {/* Medical Documents & OCR History */}
+      <MedicalDocumentsSection />
 
       {/* Add / Edit Medicine Modal */}
       <MedicineFormModal
